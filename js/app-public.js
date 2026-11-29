@@ -78,18 +78,20 @@ function pintarPorJugar() {
 
 // Acceso a "Mi perfil" en la barra superior: muestra la foto y el nombre del jugador de este navegador.
 function pintarMiPerfil() {
-  const boton = $('#mi-perfil-acceso');
   const activos = liga && liga.config.configurada ? (liga.jugadores || []).filter((j) => j.activo !== false) : [];
-  boton.hidden = activos.length === 0;
-  if (boton.hidden) return;
   const yo = activos.find((j) => j.id === quienSoy());
-  boton.innerHTML = yo
-    ? String(h`${avatarHtml(liga, yo.id)}<span class="perfil-acceso__nombre">${yo.nombre.split(' ')[0]}</span>`)
-    : String(h`<span class="avatar perfil-acceso__anonimo" aria-hidden="true">?</span><span class="perfil-acceso__nombre">Entrar</span>`);
-  boton.title = yo ? `Mi perfil: ${yo.nombre}` : 'Entra con tu perfil: una sola vez en este dispositivo';
-  boton.setAttribute('aria-label', boton.title);
+  $$('[data-mi-perfil]').forEach((boton) => {
+    boton.hidden = activos.length === 0;
+    if (boton.hidden) return;
+    boton.classList.toggle('perfil-acceso--anonimo', !yo);
+    boton.innerHTML = yo
+      ? String(h`${avatarHtml(liga, yo.id)}<span class="perfil-acceso__nombre">${yo.nombre.split(' ')[0]}</span>`)
+      : String(h`<span class="avatar perfil-acceso__anonimo" aria-hidden="true">?</span><span class="perfil-acceso__nombre">Entrar</span>`);
+    boton.title = yo ? `Mi perfil: ${yo.nombre}` : 'Entra con tu perfil: una sola vez en este dispositivo';
+    boton.setAttribute('aria-label', boton.title);
+  });
 }
-$('#mi-perfil-acceso').addEventListener('click', () => { if (liga) abrirMiPerfil(liga); });
+$$('[data-mi-perfil]').forEach((b) => b.addEventListener('click', () => { if (liga) abrirMiPerfil(liga); }));
 document.addEventListener('liga:perfil', () => { pintarMiPerfil(); pintarPorJugar(); });
 
 function pintar() {

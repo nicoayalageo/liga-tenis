@@ -382,3 +382,20 @@ section { min-width: 0; }
 /* Identidad del jugador en formularios y perfil */
 .como-jugador { display: flex; align-items: center; gap: 10px; min-height: 42px; }
 .perfil-cuenta { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0 10px; padding-top: 10px; border-top: 1px solid var(--borde); }
+
+/* El mismo acceso, siempre a mano en el menú fijo (no hay que volver al inicio de la página). */
+.nav .contenedor { display: flex; align-items: center; gap: 8px; }
+.nav .nav__lista { flex: 1; min-width: 0; }
+.perfil-acceso--nav {
+  flex: none; background: var(--bg-elevado); border-color: var(--borde-fuerte); color: var(--texto);
+  padding: 2px 12px 2px 2px; font-size: 0.88rem;
+}
+.perfil-acceso--nav:hover { background: var(--bg-suave); }
+.perfil-acceso--nav:focus-visible { outline-color: var(--primario); }
+.perfil-acceso--nav .avatar { width: 30px; height: 30px; }
+.perfil-acceso--nav.perfil-acceso--anonimo { background: var(--primario); border-color: var(--primario); color: #fff; padding: 6px 14px; }
+.perfil-acceso--nav.perfil-acceso--anonimo .avatar { display: none; }
+@media (max-width: 480px) {
+  .perfil-acceso--nav:not(.perfil-acceso--anonimo) { padding: 2px; }
+  .perfil-acceso--nav:not(.perfil-acceso--anonimo) .perfil-acceso__nombre { display: none; }
+}
