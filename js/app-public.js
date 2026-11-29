@@ -16,6 +16,7 @@ import { pendientes, esFormatoConCalendario, crucesPendientesSinCalendario } fro
 import { FORMATOS_LIGA, FORMATOS_PARTIDO } from './core/formats.js';
 import { toast } from './ui/components.js';
 import { montarPlegables } from './ui/plegables.js';
+import { montarInstalacion } from './ui/instalar.js';
 import { abrirMiPerfil } from './ui/mi-perfil.js';
 import { quienSoy, identidad, activarDemo } from './ui/acceso-jugador.js';
 import { avatarHtml } from './ui/avatar.js';
@@ -23,6 +24,7 @@ import { avatarHtml } from './ui/avatar.js';
 aplicarTema();
 montarBotonTema($('[data-tema]'));
 montarPlegables($('#contenido'));
+montarInstalacion();
 
 let liga = null;
 let meta = null;

@@ -399,3 +399,9 @@ section { min-width: 0; }
   .perfil-acceso--nav:not(.perfil-acceso--anonimo) { padding: 2px; }
   .perfil-acceso--nav:not(.perfil-acceso--anonimo) .perfil-acceso__nombre { display: none; }
 }
+
+/* Aviso para instalar la app */
+.instalar-barra { background: var(--bg-elevado); border-bottom: 1px solid var(--borde); font-size: 0.92rem; }
+.instalar-barra .contenedor { display: flex; align-items: center; gap: 10px; padding-top: 8px; padding-bottom: 8px; }
+.instalar-barra span { flex: 1; min-width: 0; }
+.pasos { margin: 0 0 12px 1.2em; padding: 0; display: grid; gap: 8px; }
