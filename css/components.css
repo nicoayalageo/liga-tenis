@@ -347,3 +347,17 @@ section { min-width: 0; }
   .partidos { grid-template-columns: 1fr; }
   .tarjeta { padding: 14px 14px; }
 }
+
+/* Acceso a "Mi perfil" en la barra superior */
+.perfil-acceso {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 3px 14px 3px 3px; border-radius: 999px;
+  background: rgba(255,255,255,0.16); border: 1px solid rgba(255,255,255,0.3);
+  color: inherit; font: inherit; font-weight: 700; font-size: 0.92rem; cursor: pointer;
+}
+.perfil-acceso:hover { background: rgba(255,255,255,0.28); }
+.perfil-acceso:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.perfil-acceso .avatar { width: 32px; height: 32px; font-size: 0.8rem; flex: none; }
+.perfil-acceso .corona { width: 16px; height: 11px; top: -8px; }
+.perfil-acceso__anonimo { background: rgba(255,255,255,0.85); color: var(--arcilla-oscura); }
+.perfil-acceso__nombre { max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

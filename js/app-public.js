@@ -15,9 +15,14 @@ import { abrirProponerPartido } from './ui/proponer-partido.js';
 import { pendientes, esFormatoConCalendario, crucesPendientesSinCalendario } from './core/fixtures.js';
 import { FORMATOS_LIGA, FORMATOS_PARTIDO } from './core/formats.js';
 import { toast } from './ui/components.js';
+import { montarPlegables } from './ui/plegables.js';
+import { abrirMiPerfil } from './ui/mi-perfil.js';
+import { quienSoy } from './ui/acceso-jugador.js';
+import { avatarHtml } from './ui/avatar.js';
 
 aplicarTema();
 montarBotonTema($('[data-tema]'));
+montarPlegables($('#contenido'));
 
 let liga = null;
 let meta = null;
@@ -72,8 +77,25 @@ function pintarPorJugar() {
   if (activo) renderPorJugar($('#por-jugar-lista'), liga, desafios, estadoPorJugar, { uid: uidActual });
 }
 
+// Acceso a "Mi perfil" en la barra superior: muestra la foto y el nombre del jugador de este navegador.
+function pintarMiPerfil() {
+  const boton = $('#mi-perfil-acceso');
+  const activos = liga && liga.config.configurada ? (liga.jugadores || []).filter((j) => j.activo !== false) : [];
+  boton.hidden = activos.length === 0;
+  if (boton.hidden) return;
+  const yo = activos.find((j) => j.id === quienSoy());
+  boton.innerHTML = yo
+    ? String(h`${avatarHtml(liga, yo.id)}<span class="perfil-acceso__nombre">${yo.nombre.split(' ')[0]}</span>`)
+    : String(h`<span class="avatar perfil-acceso__anonimo" aria-hidden="true">?</span><span class="perfil-acceso__nombre">Mi perfil</span>`);
+  boton.title = yo ? `Mi perfil: ${yo.nombre}` : 'Elige quién eres y sube tu foto';
+  boton.setAttribute('aria-label', boton.title);
+}
+$('#mi-perfil-acceso').addEventListener('click', () => { if (liga) abrirMiPerfil(liga); });
+document.addEventListener('liga:perfil', pintarMiPerfil);
+
 function pintar() {
   if (!liga) return;
+  pintarMiPerfil();
   $('#cargando').hidden = true;
   if (!liga.config.configurada) {
     $('#sin-configurar').hidden = false;

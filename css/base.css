@@ -138,6 +138,29 @@ main { padding: 28px 0 64px; display: grid; gap: 36px; }
 }
 .seccion__sub { color: var(--texto-suave); font-size: 0.95rem; }
 
+/* Secciones plegables: la flecha del título abre o cierra el contenido. */
+#contenido > section { scroll-margin-top: 68px; }
+.plegar {
+  display: inline-flex; align-items: center; gap: 12px;
+  background: none; border: 0; padding: 0; margin: 0;
+  font: inherit; color: inherit; text-align: left; cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.plegar:focus-visible { outline: 2px solid var(--primario); outline-offset: 4px; border-radius: 4px; }
+.plegar__flecha {
+  flex: none; width: 0.42em; height: 0.42em; margin-top: -0.2em;
+  border-right: 3px solid var(--primario); border-bottom: 3px solid var(--primario);
+  transform: rotate(45deg); transition: transform 0.18s ease, margin 0.18s ease;
+}
+.plegar:hover .plegar__flecha { border-color: var(--texto); }
+section.plegada .plegar__flecha { transform: rotate(-45deg); margin-top: 0; }
+section.plegada { margin-bottom: -14px; padding-bottom: 12px; border-bottom: 1px solid var(--borde); }
+section.plegada .seccion__cabecera { margin-bottom: 0; }
+section.plegada > :not(.seccion__cabecera),
+section.plegada .seccion__sub { display: none; }
+.plegar-todo { display: flex; justify-content: flex-end; margin-bottom: -22px; }
+@media (prefers-reduced-motion: reduce) { .plegar__flecha { transition: none; } }
+
 footer {
   border-top: 1px solid var(--borde);
   padding: 22px 0 34px;

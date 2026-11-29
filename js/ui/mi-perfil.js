@@ -99,6 +99,7 @@ export async function abrirMiPerfil(liga) {
             const fotoFinal = fotoCambiada ? foto : fotoDe(liga, jugadorId);
             await conAccesoJugador({ pin, jugadorId }, (uid, acc) => guardarPerfil(uid, acc.pin, jugadorId, { foto: fotoFinal, email }));
             fijarJugadorAcceso(jugadorId);
+            document.dispatchEvent(new CustomEvent('liga:perfil'));
             toast('Perfil guardado.', 'ok');
             return true;
           } catch (e) {
