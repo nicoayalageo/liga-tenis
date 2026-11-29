@@ -84,6 +84,23 @@ function resolverEmpate(grupo, criterios, ctx, criterioPrevio = null) {
   return salida;
 }
 
+export const CORONAS = { 1: 'oro', 2: 'plata', 3: 'bronce' };
+
+/**
+ * Coronas de los tres primeros de la tabla: Map jugadorId → 'oro' | 'plata' | 'bronce'.
+ * Solo jugadores activos con al menos un partido; los empatados comparten corona.
+ * Se recalcula con cada cambio de la tabla, así que cambia sola cuando alguien sube o baja.
+ */
+export function coronas(liga, opciones = {}) {
+  const mapa = new Map();
+  const filas = (opciones.filas || computeStandings(liga)).filter((f) => f.activo && f.pj > 0);
+  for (const f of filas) {
+    if (f.pos > 3) break;
+    mapa.set(f.jugador, CORONAS[f.pos]);
+  }
+  return mapa;
+}
+
 /**
  * Tabla de posiciones.
  * Devuelve filas: { pos, jugador, nombre, activo, empatado, desempatadoPor, ...stats }

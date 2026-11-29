@@ -90,6 +90,28 @@ export function normalizarLugares(lista) {
   return salida;
 }
 
+// Foto de perfil: se guarda como data URL (JPEG/PNG/WebP) reducida en el navegador; tope en caracteres.
+export const MAX_FOTO_CARACTERES = 120000;
+const RE_FOTO = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
+const RE_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export function esEmailValido(s) {
+  return typeof s === 'string' && s.length <= 120 && RE_EMAIL.test(s.trim());
+}
+
+/** Valida los datos de "Mi perfil": { email, foto }. foto null borra la foto. */
+export function validarPerfil(datos) {
+  const d = datos || {};
+  const email = String(d.email || '').trim();
+  if (email && !esEmailValido(email)) return { ok: false, motivo: 'El correo no es válido.' };
+  let foto = d.foto === undefined || d.foto === '' ? null : d.foto;
+  if (foto !== null) {
+    if (typeof foto !== 'string' || !RE_FOTO.test(foto)) return { ok: false, motivo: 'La foto debe ser una imagen JPEG, PNG o WebP.' };
+    if (foto.length > MAX_FOTO_CARACTERES) return { ok: false, motivo: 'La foto es demasiado grande. Prueba con otra imagen.' };
+  }
+  return { ok: true, motivo: '', perfil: { email, foto } };
+}
+
 export function nombreLugar(config, lugarId) {
   if (!lugarId || lugarId === LUGAR_CONVENIR) return 'A convenir';
   const l = ((config && config.lugares) || []).find((x) => x.id === lugarId);
