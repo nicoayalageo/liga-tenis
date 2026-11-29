@@ -361,3 +361,20 @@ section { min-width: 0; }
 .perfil-acceso .corona { width: 16px; height: 11px; top: -8px; }
 .perfil-acceso__anonimo { background: rgba(255,255,255,0.85); color: var(--arcilla-oscura); }
 .perfil-acceso__nombre { max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Proponer partido: la acción principal de la sección */
+.proponer-grande {
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  width: 100%; max-width: 440px; margin: 0 0 16px; padding: 14px 22px;
+  font-size: 1.12rem; font-weight: 800; border-radius: 14px; box-shadow: var(--sombra);
+}
+.proponer-grande__mas {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 26px; height: 26px; border-radius: 50%;
+  background: rgba(255,255,255,0.22); font-size: 1.3rem; line-height: 1;
+}
+@media (max-width: 640px) { .proponer-grande { max-width: none; } }
+
+/* Identidad del jugador en formularios y perfil */
+.como-jugador { display: flex; align-items: center; gap: 10px; min-height: 42px; }
+.perfil-cuenta { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0 10px; padding-top: 10px; border-top: 1px solid var(--borde); }

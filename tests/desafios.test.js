@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  validarDesafio, estadoEfectivo, puedeAceptar, puedeCancelar, ordenarDesafios, describirCuando, textoCompartir,
+  validarDesafio, estadoEfectivo, puedeAceptar, puedeCancelar, quienCancela, ordenarDesafios, describirCuando, textoCompartir,
   datosPartidoDesdeDesafio, rivalesElegibles, esHoraValida,
 } from '../js/core/desafios.js';
 import { normalizarConfig } from '../js/core/model.js';
@@ -102,15 +102,17 @@ test('puedeAceptar: reglas de aceptación', () => {
   assert.match(puedeAceptar(directo, 'c', L, HOY).motivo, /ya jugaron/);
 });
 
-test('puedeCancelar: creador siempre, rival solo si está acordado', () => {
-  const d = { estado: 'abierto', creadoPorUid: 'u1' };
-  assert.equal(puedeCancelar(d, 'u1'), true);
-  assert.equal(puedeCancelar(d, 'u2'), false);
-  const ac = { estado: 'acordado', creadoPorUid: 'u1', aceptadoPorUid: 'u2' };
-  assert.equal(puedeCancelar(ac, 'u2'), true);
-  assert.equal(puedeCancelar(ac, 'u3'), false);
-  assert.equal(puedeCancelar({ ...ac, estado: 'jugado' }, 'u1'), false);
-  assert.equal(puedeCancelar(null, 'u1'), false);
+test('puedeCancelar y quienCancela: creador siempre, rival solo si está acordado', () => {
+  const d = { estado: 'abierto', creadorId: 'a', rivalId: 'b' };
+  assert.equal(puedeCancelar(d, 'a'), true);
+  assert.equal(puedeCancelar(d, 'b'), false);
+  assert.equal(quienCancela(d, 'a'), 'creador');
+  const ac = { estado: 'acordado', creadorId: 'a', aceptadoPorId: 'b' };
+  assert.equal(quienCancela(ac, 'b'), 'rival');
+  assert.equal(puedeCancelar(ac, 'c'), false);
+  assert.equal(puedeCancelar({ ...ac, estado: 'jugado' }, 'a'), false);
+  assert.equal(puedeCancelar(null, 'a'), false);
+  assert.equal(quienCancela(ac, ''), null);
 });
 
 test('ordenarDesafios por fecha, hora y luego id', () => {

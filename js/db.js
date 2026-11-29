@@ -150,14 +150,14 @@ export function suscribirDesafiosAdmin(callback, onError = () => {}) {
   return onSnapshot(q, (s) => callback(docsDe(s)), onError);
 }
 
-/** PIN e identidad guardados por este navegador, o null si nunca se validó. */
+/** Acceso guardado por este navegador: null si no existe, undefined si no se pudo leer (sin conexión). */
 export async function leerAccesoJugador(uid) {
   const { db } = firebase();
   try {
     const s = await getDoc(doc(db, 'accesosJugador', uid));
     return s.exists() ? s.data() : null;
   } catch {
-    return null;
+    return undefined;
   }
 }
 

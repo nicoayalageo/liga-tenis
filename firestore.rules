@@ -2,7 +2,8 @@ rules_version = '2';
 
 // Reglas de seguridad de la liga.
 // - Lectura pública de la liga, jugadores, partidos aprobados y playoffs.
-// - Los jugadores (sesión anónima) solo pueden crear propuestas e inscripciones con el PIN correcto.
+// - Los jugadores (sesión anónima) se inscriben con el PIN de la liga y, para todo lo demás, entran con su
+//   clave personal: crean la clave una vez (con el PIN) y cada navegador la presenta en accesosJugador/{uid}.
 // - Solo los administradores escriben datos definitivos.
 // - El propietario (correo verificado) puede darse de alta como primer administrador.
 
@@ -39,19 +40,45 @@ service cloud.firestore {
       return s is string && (s == '' || s.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$'));
     }
 
-    // El jugador validó el PIN una vez desde este navegador (accesosJugador/{uid}) y el PIN sigue vigente.
+    // Acceso de este navegador (accesosJugador/{uid}). Tiene dos formas:
+    //  a) PIN validado: { pin: <PIN de la liga>, jugadorId: '', claveHash: '' }; solo sirve para crear la clave.
+    //  b) Jugador identificado: { pin: '', jugadorId, claveHash: <huella de su clave vigente> }.
+    function accesoPropio() {
+      return get(/databases/$(db)/documents/accesosJugador/$(request.auth.uid)).data;
+    }
+
     function jugadorConPin() {
       return autenticado()
         && exists(/databases/$(db)/documents/accesosJugador/$(request.auth.uid))
-        && get(/databases/$(db)/documents/accesosJugador/$(request.auth.uid)).data.pin == acceso().pin;
+        && accesoPropio().pin != ''
+        && accesoPropio().pin == acceso().pin;
+    }
+
+    function hashValido(s) {
+      return s is string && s.matches('^[a-f0-9]{64}$');
+    }
+
+    function claveVigente(jugadorId) {
+      return get(/databases/$(db)/documents/clavesJugador/$(jugadorId)).data.hash;
     }
 
     function accesoJugadorValido() {
       let d = request.resource.data;
-      return d.keys().hasOnly(['pin', 'jugadorId', 'creadoEn'])
-        && d.keys().hasAll(['pin', 'jugadorId', 'creadoEn'])
-        && d.pin is string && d.pin.size() <= 20 && d.pin == acceso().pin
-        && d.jugadorId is string && d.jugadorId.size() <= 60
+      return d.keys().hasOnly(['pin', 'jugadorId', 'claveHash', 'creadoEn'])
+        && d.keys().hasAll(['pin', 'jugadorId', 'claveHash', 'creadoEn'])
+        && d.pin is string && d.jugadorId is string && d.claveHash is string
+        && d.creadoEn == request.time
+        && ((d.jugadorId == '' && d.claveHash == '' && d.pin.size() >= 1 && d.pin.size() <= 20 && d.pin == acceso().pin)
+          || (d.pin == '' && d.jugadorId.size() >= 1 && d.jugadorId.size() <= 60 && hashValido(d.claveHash)
+            && exists(/databases/$(db)/documents/clavesJugador/$(d.jugadorId))
+            && d.claveHash == claveVigente(d.jugadorId)));
+    }
+
+    function claveJugadorValida() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['hash', 'creadoEn'])
+        && d.keys().hasAll(['hash', 'creadoEn'])
+        && hashValido(d.hash)
         && d.creadoEn == request.time;
     }
 
@@ -78,16 +105,23 @@ service cloud.firestore {
         && d.creadoEn == request.time;
     }
 
-    // El navegador validó el PIN como ese jugador (accesosJugador.jugadorId).
+    // Este navegador entró como ese jugador y su clave sigue siendo la vigente
+    // (cambiarla o reiniciarla deja fuera a los demás dispositivos).
     function esMiJugador(jugadorId) {
-      return get(/databases/$(db)/documents/accesosJugador/$(request.auth.uid)).data.jugadorId == jugadorId;
+      return autenticado()
+        && jugadorId is string && jugadorId != ''
+        && exists(/databases/$(db)/documents/accesosJugador/$(request.auth.uid))
+        && accesoPropio().jugadorId == jugadorId
+        && exists(/databases/$(db)/documents/clavesJugador/$(jugadorId))
+        && accesoPropio().claveHash == claveVigente(jugadorId);
     }
 
-    // Perfil público: solo la foto (data URL reducida en el navegador).
+    // Perfil público: la foto (data URL reducida en el navegador) y la marca de que el jugador ya creó su clave.
     function perfilValido() {
       let d = request.resource.data;
-      return d.keys().hasOnly(['foto', 'actualizadoEn'])
-        && d.keys().hasAll(['foto', 'actualizadoEn'])
+      return d.keys().hasOnly(['foto', 'conClave', 'actualizadoEn'])
+        && d.keys().hasAll(['foto', 'conClave', 'actualizadoEn'])
+        && d.conClave == true
         && (d.foto == null || (d.foto is string && d.foto.size() <= 120000
           && d.foto.matches('^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$')))
         && d.actualizadoEn == request.time;
@@ -113,11 +147,11 @@ service cloud.firestore {
         && exists(/databases/$(db)/documents/jugadores/$(d.aceptadoPorId))
         && (antes.tipo != 'directo' || d.aceptadoPorId == antes.rivalId)
         && d.aceptadoPorUid == request.auth.uid
-        && antes.creadoPorUid != request.auth.uid
+        && esMiJugador(d.aceptadoPorId)
         && d.aceptadoEn == request.time;
     }
 
-    // abierto|acordado → cancelado por quien lo creó o por quien lo aceptó.
+    // abierto|acordado → cancelado por el jugador que lo creó o por el que lo aceptó (desde cualquier dispositivo).
     function cancelacionValida() {
       let antes = resource.data;
       let d = request.resource.data;
@@ -125,8 +159,8 @@ service cloud.firestore {
         && d.diff(antes).affectedKeys().hasOnly(['estado', 'canceladoPor', 'canceladoEn', 'motivoCancel'])
         && d.estado == 'cancelado'
         && d.canceladoPor in ['creador', 'rival']
-        && ((d.canceladoPor == 'creador' && antes.creadoPorUid == request.auth.uid)
-          || (d.canceladoPor == 'rival' && antes.estado == 'acordado' && antes.aceptadoPorUid == request.auth.uid))
+        && ((d.canceladoPor == 'creador' && esMiJugador(antes.creadorId))
+          || (d.canceladoPor == 'rival' && antes.estado == 'acordado' && esMiJugador(antes.aceptadoPorId)))
         && d.canceladoEn == request.time
         && d.motivoCancel is string && d.motivoCancel.size() <= 200;
     }
@@ -139,7 +173,7 @@ service cloud.firestore {
           'resueltoPor', 'resueltoEn', 'motivoRechazo', 'partidoId', 'desafioId'
         ])
         && d.keys().hasAll(['fase', 'jugador1', 'jugador2', 'fecha', 'formatoPartido', 'sets', 'estado',
-          'estadoPropuesta', 'enviadoPorUid', 'enviadoComo', 'pin', 'creadoEn'])
+          'estadoPropuesta', 'enviadoPorUid', 'enviadoComo', 'creadoEn'])
         && d.fase in ['liga', 'playoffs']
         && d.jugador1 is string && d.jugador2 is string && d.jugador1 != d.jugador2
         && d.jugador1.size() <= 40 && d.jugador2.size() <= 40
@@ -154,7 +188,8 @@ service cloud.firestore {
         && d.estadoPropuesta == 'pendiente'
         && d.enviadoPorUid == request.auth.uid
         && d.enviadoComo is string && d.enviadoComo.size() <= 40
-        && d.pin is string && d.pin.size() <= 20
+        && (d.enviadoComo == d.jugador1 || d.enviadoComo == d.jugador2)
+        && (!('pin' in d) || d.pin == '')
         && d.creadoEn == request.time
         && !('resueltoPor' in d) && !('resueltoEn' in d) && !('motivoRechazo' in d) && !('partidoId' in d);
     }
@@ -194,7 +229,7 @@ service cloud.firestore {
 
     match /propuestas/{id} {
       allow read: if esAdmin() || (autenticado() && resource.data.enviadoPorUid == request.auth.uid);
-      allow create: if autenticado() && propuestaValida() && request.resource.data.pin == acceso().pin;
+      allow create: if autenticado() && propuestaValida() && esMiJugador(request.resource.data.enviadoComo);
       allow update, delete: if esAdmin();
     }
 
@@ -204,31 +239,40 @@ service cloud.firestore {
       allow update, delete: if esAdmin();
     }
 
-    // Partidos a convenir: se leen públicamente (no guardan el PIN). Los jugadores con PIN validado
-    // crean, aceptan y cancelan; el administrador puede todo.
+    // Partidos a convenir: se leen públicamente. Cada jugador, identificado con su clave, crea, acepta
+    // y cancela solo a su nombre; el administrador puede todo.
     match /desafios/{id} {
       allow read: if true;
-      allow create: if esAdmin() || (jugadorConPin() && desafioValido());
-      allow update: if esAdmin() || (jugadorConPin() && (aceptacionValida() || cancelacionValida()));
+      allow create: if esAdmin() || (desafioValido() && esMiJugador(request.resource.data.creadorId));
+      allow update: if esAdmin() || aceptacionValida() || cancelacionValida();
       allow delete: if esAdmin();
     }
 
-    // Un documento por navegador: el jugador escribe el PIN una vez y las reglas lo verifican después.
+    // Un documento por navegador: prueba de que validó el PIN o de que entró con la clave de un jugador.
     match /accesosJugador/{uid} {
       allow read: if esAdmin() || (autenticado() && request.auth.uid == uid);
       allow create, update: if autenticado() && request.auth.uid == uid && accesoJugadorValido();
       allow delete: if esAdmin() || (autenticado() && request.auth.uid == uid);
     }
 
+    // Huella de la clave personal de cada jugador. Nadie la lee salvo los administradores (para reiniciarla).
+    // Se crea una vez con el PIN de la liga; después solo la cambia quien ya entró con ella.
+    match /clavesJugador/{jugadorId} {
+      allow read, delete: if esAdmin();
+      allow create: if jugadorConPin() && claveJugadorValida()
+        && exists(/databases/$(db)/documents/jugadores/$(jugadorId));
+      allow update: if esMiJugador(jugadorId) && claveJugadorValida();
+    }
+
     match /perfiles/{jugadorId} {
       allow read: if true;
-      allow create, update: if esAdmin() || (jugadorConPin() && esMiJugador(jugadorId) && perfilValido());
+      allow create, update: if esAdmin() || (esMiJugador(jugadorId) && perfilValido());
       allow delete: if esAdmin();
     }
 
     match /contactos/{jugadorId} {
-      allow read: if esAdmin() || (jugadorConPin() && esMiJugador(jugadorId));
-      allow create, update: if esAdmin() || (jugadorConPin() && esMiJugador(jugadorId) && contactoValido());
+      allow read: if esAdmin() || esMiJugador(jugadorId);
+      allow create, update: if esAdmin() || (esMiJugador(jugadorId) && contactoValido());
       allow delete: if esAdmin();
     }
 

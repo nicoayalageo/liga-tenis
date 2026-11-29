@@ -7,7 +7,7 @@ import { getDb } from './db.js';
 import { codificar } from './core/firestore-codec.js';
 import { newId, normalizarConfig, LigaError, validarNombreJugador, validarInscripcion, prepararPartido, idJugador, idPartido, normalizarLugares, validarPerfil } from './core/model.js';
 import { canAddMatch, generarRoundRobin, generarPlayoffs, tieneDependientes, crucesPlayoffsAbiertos, pendientes } from './core/fixtures.js';
-import { validarDesafio, puedeAceptar, puedeCancelar } from './core/desafios.js';
+import { validarDesafio, puedeAceptar, quienCancela } from './core/desafios.js';
 import { computeStandings } from './core/standings.js';
 import { formatScore } from './core/scoring.js';
 import { partidosEntre } from './core/stats.js';
@@ -251,19 +251,17 @@ export async function eliminarPartido(liga, id, actor) {
 
 // ---------- Propuestas (jugadores) ----------
 
-export async function enviarPropuesta(liga, datos, pin, uid, enviadoComo) {
+export async function enviarPropuesta(liga, datos, uid, enviadoComo) {
   const db = getDb();
   const prep = prepararPartido(datos, liga.config);
   if (!prep.ok) throw new LigaError(prep.errores[0]);
   verificarCruce(liga, prep.partido);
-  const limpio = String(pin || '').trim();
-  if (!limpio) throw new LigaError('Ingresa el PIN de la liga.');
+  if (![prep.partido.jugador1, prep.partido.jugador2].includes(enviadoComo)) throw new LigaError('Solo puedes cargar resultados de tus propios partidos.');
   const registro = {
     ...prep.partido,
     estadoPropuesta: 'pendiente',
     enviadoPorUid: uid,
-    enviadoComo: enviadoComo || prep.partido.jugador1,
-    pin: limpio,
+    enviadoComo,
     creadoEn: serverTimestamp(),
   };
   const ref = await addDoc(collection(db, 'propuestas'), paraFirestore(registro));
@@ -333,11 +331,44 @@ export async function eliminarPropuesta(propuesta) {
  * Guarda el PIN validado para este navegador. Las reglas rechazan la escritura si el PIN no coincide,
  * por lo que un `permission-denied` aquí significa PIN incorrecto.
  */
-export async function guardarAccesoJugador(uid, pin, jugadorId) {
+/** Deja constancia de que este navegador conoce el PIN de la liga (paso previo a crear la clave personal). */
+export async function guardarAccesoPin(uid, pin) {
   const db = getDb();
   const limpio = String(pin || '').trim();
   if (!limpio) throw new LigaError('Ingresa el PIN de la liga.');
-  await setDoc(doc(db, 'accesosJugador', uid), { pin: limpio, jugadorId: String(jugadorId || ''), creadoEn: serverTimestamp() });
+  await setDoc(doc(db, 'accesosJugador', uid), { pin: limpio, jugadorId: '', claveHash: '', creadoEn: serverTimestamp() });
+}
+
+/** Identifica este navegador como un jugador. Las reglas lo aceptan solo si la huella coincide con su clave vigente. */
+export async function guardarAccesoClave(uid, jugadorId, claveHash) {
+  const db = getDb();
+  await setDoc(doc(db, 'accesosJugador', uid), { pin: '', jugadorId, claveHash, creadoEn: serverTimestamp() });
+}
+
+export async function borrarAccesoJugador(uid) {
+  await deleteDoc(doc(getDb(), 'accesosJugador', uid));
+}
+
+/** Crea o cambia la clave personal de un jugador (solo se guarda su huella). */
+export async function guardarClaveJugador(jugadorId, claveHash) {
+  const db = getDb();
+  await setDoc(doc(db, 'clavesJugador', jugadorId), { hash: claveHash, creadoEn: serverTimestamp() });
+}
+
+/** Marca públicamente que el jugador ya tiene clave, conservando su foto. */
+export async function marcarConClave(jugadorId, foto) {
+  const db = getDb();
+  await setDoc(doc(db, 'perfiles', jugadorId), { foto: foto || null, conClave: true, actualizadoEn: serverTimestamp() });
+}
+
+/** Administración: borra la clave de un jugador para que pueda crear una nueva con el PIN de la liga. */
+export async function reiniciarClaveJugador(liga, jugadorId, actor) {
+  const db = getDb();
+  const batch = writeBatch(db);
+  batch.delete(doc(db, 'clavesJugador', jugadorId));
+  batch.set(doc(db, 'perfiles', jugadorId), { conClave: false }, { merge: true });
+  entradaHistorial(batch, db, 'jugador', `Clave personal reiniciada: ${nombre(liga, jugadorId)}`, actor);
+  await batch.commit();
 }
 
 export async function crearDesafio(liga, datos, uid) {
@@ -368,9 +399,9 @@ export async function aceptarDesafio(liga, desafio, jugadorId, uid) {
 }
 
 /** Cancela un desafío. Como jugador: `quien` es 'creador' o 'rival'; como administrador: 'admin'. */
-export async function cancelarDesafio(liga, desafio, quien, uid, motivo, actor = null) {
+export async function cancelarDesafio(liga, desafio, quien, jugadorId, motivo, actor = null) {
   const db = getDb();
-  if (quien !== 'admin' && !puedeCancelar(desafio, uid)) throw new LigaError('No puedes cancelar este desafío.');
+  if (quien !== 'admin' && quienCancela(desafio, jugadorId) !== quien) throw new LigaError('No puedes cancelar este desafío.');
   const motivoLimpio = String(motivo || '').trim().slice(0, 200);
   if (quien === 'admin') {
     const batch = writeBatch(db);
@@ -388,17 +419,13 @@ export async function cancelarDesafio(liga, desafio, quien, uid, motivo, actor =
   });
 }
 
-/**
- * Guarda la foto (pública) y el correo (privado) de un jugador desde "Mi perfil".
- * Primero renueva accesosJugador con ese jugadorId, que es lo que las reglas comprueban.
- */
-export async function guardarPerfil(uid, pin, jugadorId, datos) {
+/** Guarda la foto (pública) y el correo (privado) del jugador que entró con su clave. */
+export async function guardarPerfil(jugadorId, datos) {
   const db = getDb();
   const v = validarPerfil(datos);
   if (!v.ok) throw new LigaError(v.motivo);
-  await setDoc(doc(db, 'accesosJugador', uid), { pin: String(pin || '').trim(), jugadorId, creadoEn: serverTimestamp() });
   const batch = writeBatch(db);
-  batch.set(doc(db, 'perfiles', jugadorId), { foto: v.perfil.foto, actualizadoEn: serverTimestamp() });
+  batch.set(doc(db, 'perfiles', jugadorId), { foto: v.perfil.foto, conClave: true, actualizadoEn: serverTimestamp() });
   batch.set(doc(db, 'contactos', jugadorId), { email: v.perfil.email, actualizadoEn: serverTimestamp() });
   await batch.commit();
   return v.perfil;

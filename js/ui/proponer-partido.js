@@ -1,13 +1,15 @@
 // Modal para publicar un partido a convenir: cuándo y dónde puede jugar un jugador, abierto o dirigido a un rival.
 
-import { h, $, $$ } from '../util.js';
+import { h, $, $$, nombreJugador } from '../util.js';
 import { abrirDialogo, toast } from './components.js';
 import { mensajeError } from '../db.js';
 import { crearDesafio } from '../store.js';
 import { hoyLocal, LUGAR_CONVENIR } from '../core/model.js';
 import { validarDesafio, rivalesElegibles, TIPOS_DESAFIO } from '../core/desafios.js';
 import { canAddMatch } from '../core/fixtures.js';
-import { quienSoy, accesoGuardado, conAccesoJugador, campoPinHtml, montarCampoPin } from './acceso-jugador.js';
+import { avatarHtml } from './avatar.js';
+import { comoJugador } from './acceso-jugador.js';
+import { requerirIdentidad } from './entrar.js';
 
 /**
  * opciones: { rivalId } para abrir directamente como desafío a ese rival.
@@ -15,9 +17,9 @@ import { quienSoy, accesoGuardado, conAccesoJugador, campoPinHtml, montarCampoPi
 export async function abrirProponerPartido(liga, opciones = {}) {
   const activos = (liga.jugadores || []).filter((j) => j.activo !== false);
   if (activos.length < 2) { toast('Aún no hay suficientes jugadores en la liga.', 'error'); return; }
-  const acceso = await accesoGuardado().catch(() => null);
-  const yo = quienSoy();
-  const soyValido = activos.some((j) => j.id === yo) ? yo : '';
+  const identidad = await requerirIdentidad(liga, { motivo: 'Para proponer un partido primero entra con tu perfil. Es una sola vez en este dispositivo.' });
+  if (!identidad) return;
+  const yo = identidad.jugadorId;
   const lugares = liga.config.lugares || [];
   const tipoInicial = opciones.rivalId ? 'directo' : 'abierto';
 
@@ -28,11 +30,8 @@ export async function abrirProponerPartido(liga, opciones = {}) {
       <p class="aviso aviso--info" style="margin-bottom:14px">Publica cuándo y dónde puedes jugar. Cuando otro jugador acepte, el partido quedará <strong>acordado</strong> y podrán cargar el resultado desde ahí.</p>
       <div class="fila">
         <div class="campo">
-          <label for="pp-soy">Soy</label>
-          <select id="pp-soy">
-            <option value="">Elegir…</option>
-            ${activos.map((j) => h`<option value="${j.id}" ${j.id === soyValido ? 'selected' : ''}>${j.nombre}</option>`)}
-          </select>
+          <span class="etiqueta">Propone</span>
+          <div class="como-jugador">${avatarHtml(liga, yo)}<strong>${nombreJugador(liga, yo)}</strong></div>
         </div>
         <div class="campo">
           <span class="etiqueta">Rival</span>
@@ -71,7 +70,6 @@ export async function abrirProponerPartido(liga, opciones = {}) {
         <label for="pp-nota">Nota (opcional)</label>
         <input id="pp-nota" type="text" maxlength="200" placeholder="Ej.: llevo pelotas, puedo también el domingo…">
       </div>
-      ${campoPinHtml('pp-pin', Boolean(acceso && acceso.pin))}
       <div class="aviso aviso--error" data-error hidden></div>
     `),
     botones: [
@@ -85,10 +83,8 @@ export async function abrirProponerPartido(liga, opciones = {}) {
           const datos = leer();
           const v = validarDesafio(datos, liga);
           if (!v.ok) { err.textContent = v.motivo; err.hidden = false; return false; }
-          const pin = leerPin();
-          if (!pin && !(acceso && acceso.pin)) { err.textContent = 'Ingresa el PIN de la liga.'; err.hidden = false; return false; }
           try {
-            await conAccesoJugador({ pin, jugadorId: datos.creadorId }, (uid) => crearDesafio(liga, datos, uid));
+            await comoJugador(({ uid }) => crearDesafio(liga, datos, uid));
             toast(datos.tipo === 'directo' ? 'Desafío enviado. Cuando tu rival acepte, quedará acordado.' : 'Partido publicado. Cuando alguien acepte, quedará acordado.', 'ok', 4500);
             return true;
           } catch (e) {
@@ -101,15 +97,13 @@ export async function abrirProponerPartido(liga, opciones = {}) {
     ],
   });
 
-  const selSoy = $('#pp-soy', dlg);
   const selRival = $('#pp-rival', dlg);
   const bloqueRival = $('[data-bloque-rival]', dlg);
   const descTipo = $('[data-tipo-desc]', dlg);
-  const leerPin = montarCampoPin(dlg, 'pp-pin');
   const tipo = () => $('input[name="pp-tipo"]:checked', dlg).value;
 
   function actualizarRivales() {
-    const yoId = selSoy.value;
+    const yoId = yo;
     const actual = selRival.value || opciones.rivalId || '';
     const elegibles = yoId ? new Set(rivalesElegibles(liga, yoId)) : new Set();
     selRival.innerHTML = String(h`<option value="">Elegir…</option>${activos.filter((j) => j.id !== yoId).map((j) => {
@@ -128,7 +122,7 @@ export async function abrirProponerPartido(liga, opciones = {}) {
   function leer() {
     return {
       tipo: tipo(),
-      creadorId: selSoy.value,
+      creadorId: yo,
       rivalId: tipo() === 'directo' ? selRival.value : null,
       fecha: $('#pp-fecha', dlg).value,
       hora: $('#pp-hora', dlg).value,
@@ -143,9 +137,8 @@ export async function abrirProponerPartido(liga, opciones = {}) {
   const actualizarReservada = () => { $('[data-bloque-reservada]', dlg).hidden = selLugar.value === LUGAR_CONVENIR; };
   selLugar.addEventListener('change', actualizarReservada);
   actualizarReservada();
-  selSoy.addEventListener('change', actualizarRivales);
   $$('input[name="pp-tipo"]', dlg).forEach((r) => r.addEventListener('change', actualizarTipo));
   actualizarRivales();
   actualizarTipo();
-  (soyValido ? (tipo() === 'directo' ? selRival : $('#pp-fecha', dlg)) : selSoy).focus();
+  (tipo() === 'directo' ? selRival : $('#pp-fecha', dlg)).focus();
 }

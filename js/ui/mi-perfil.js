@@ -1,11 +1,12 @@
 // "Mi perfil": foto (pública, reducida en el navegador) y correo (privado, para los avisos).
 
 import { h, $, nombreJugador } from '../util.js';
-import { abrirDialogo, toast } from './components.js';
+import { abrirDialogo, confirmar, toast } from './components.js';
 import { mensajeError, leerContacto } from '../db.js';
 import { guardarPerfil } from '../store.js';
-import { MAX_FOTO_CARACTERES, esEmailValido } from '../core/model.js';
-import { quienSoy, accesoGuardado, conAccesoJugador, fijarJugadorAcceso, campoPinHtml, montarCampoPin } from './acceso-jugador.js';
+import { MAX_FOTO_CARACTERES, MAX_CLAVE, MIN_CLAVE, esEmailValido } from '../core/model.js';
+import { comoJugador, cambiarClave, salir, esDemo } from './acceso-jugador.js';
+import { requerirIdentidad } from './entrar.js';
 import { avatarHtml, fotoDe } from './avatar.js';
 
 const LADO = 192;
@@ -45,28 +46,21 @@ export async function reducirImagen(archivo) {
 }
 
 export async function abrirMiPerfil(liga) {
-  const activos = (liga.jugadores || []).filter((j) => j.activo !== false);
-  if (!activos.length) { toast('Aún no hay jugadores en la liga.', 'error'); return; }
-  const acceso = await accesoGuardado().catch(() => null);
-  const yo = quienSoy();
-  const inicial = activos.some((j) => j.id === yo) ? yo : '';
-  let foto = inicial ? fotoDe(liga, inicial) : null;
+  const yo = await requerirIdentidad(liga, { motivo: 'Entra una vez y este dispositivo te recordará: podrás proponer partidos, cargar resultados y subir tu foto sin volver a decir quién eres.' });
+  if (!yo) return;
+  const jugadorId = yo.jugadorId;
+  const jugador = (liga.jugadores || []).find((j) => j.id === jugadorId);
+  let foto = fotoDe(liga, jugadorId);
   let fotoCambiada = false;
 
   const dlg = abrirDialogo({
     titulo: 'Mi perfil',
     ancho: 'min(520px, calc(100vw - 32px))',
     cuerpo: String(h`
-      <div class="campo">
-        <label for="mp-soy">Soy</label>
-        <select id="mp-soy">
-          <option value="">Elegir…</option>
-          ${activos.map((j) => h`<option value="${j.id}" ${j.id === inicial ? 'selected' : ''}>${j.nombre}</option>`)}
-        </select>
-      </div>
       <div class="perfil-foto">
-        <div data-previa>${inicial ? avatarHtml(liga, inicial, { clase: 'avatar--grande', sinCorona: true }) : h`<span class="avatar avatar--grande">?</span>`}</div>
+        <div data-previa>${avatarHtml(liga, jugadorId, { clase: 'avatar--grande', sinCorona: true })}</div>
         <div class="pila" style="gap:6px">
+          <strong style="font-size:1.1rem">${nombreJugador(liga, jugadorId)}</strong>
           <label class="btn btn--sec btn--sm" for="mp-archivo">Elegir foto</label>
           <input id="mp-archivo" type="file" accept="image/*" class="visually-hidden">
           <button type="button" class="btn btn--fantasma btn--sm" data-quitar-foto ${foto ? '' : 'hidden'}>Quitar foto</button>
@@ -76,29 +70,27 @@ export async function abrirMiPerfil(liga) {
       <div class="campo">
         <label for="mp-email">Correo para avisos <span class="texto-suave" style="font-weight:400">(opcional)</span></label>
         <input id="mp-email" type="email" maxlength="120" autocomplete="email" placeholder="Te avisamos cuando te desafíen o acepten tu partido">
-        <span class="ayuda">Solo lo ven los administradores.</span>
+        <span class="ayuda">Solo lo ven los administradores. No sirve para entrar: para eso está tu clave.</span>
       </div>
-      ${campoPinHtml('mp-pin', Boolean(acceso && acceso.pin))}
+      <div class="perfil-cuenta">
+        <button type="button" class="btn btn--fantasma btn--sm" data-cambiar-clave>Cambiar mi clave</button>
+        <button type="button" class="btn btn--fantasma btn--sm" data-salir>Salir de este dispositivo</button>
+      </div>
       <div class="aviso aviso--error" data-error hidden></div>
     `),
     botones: [
-      { texto: 'Cancelar', clase: 'btn--sec' },
+      { texto: 'Cerrar', clase: 'btn--sec' },
       {
         texto: 'Guardar perfil',
         clase: '',
         accion: async (d) => {
           const err = $('[data-error]', d);
           err.hidden = true;
-          const jugadorId = $('#mp-soy', d).value;
-          if (!jugadorId) { err.textContent = 'Elige quién eres.'; err.hidden = false; return false; }
           const email = $('#mp-email', d).value.trim();
           if (email && !esEmailValido(email)) { err.textContent = 'El correo no es válido.'; err.hidden = false; return false; }
-          const pin = leerPin();
-          if (!pin && !(acceso && acceso.pin)) { err.textContent = 'Ingresa el PIN de la liga.'; err.hidden = false; return false; }
           try {
             const fotoFinal = fotoCambiada ? foto : fotoDe(liga, jugadorId);
-            await conAccesoJugador({ pin, jugadorId }, (uid, acc) => guardarPerfil(uid, acc.pin, jugadorId, { foto: fotoFinal, email }));
-            fijarJugadorAcceso(jugadorId);
+            await comoJugador(() => guardarPerfil(jugadorId, { foto: fotoFinal, email }));
             document.dispatchEvent(new CustomEvent('liga:perfil'));
             toast('Perfil guardado.', 'ok');
             return true;
@@ -112,32 +104,25 @@ export async function abrirMiPerfil(liga) {
     ],
   });
 
-  const leerPin = montarCampoPin(dlg, 'mp-pin');
-  const selSoy = $('#mp-soy', dlg);
   const previa = $('[data-previa]', dlg);
   const btnQuitar = $('[data-quitar-foto]', dlg);
   const inputEmail = $('#mp-email', dlg);
 
   const pintarPrevia = () => {
-    const id = selSoy.value;
     previa.innerHTML = foto
       ? String(h`<span class="avatar avatar--grande avatar--foto"><img src="${foto}" alt=""></span>`)
-      : (id ? String(avatarHtml({ ...liga, perfiles: {} }, id, { clase: 'avatar--grande', sinCorona: true })) : '<span class="avatar avatar--grande">?</span>');
+      : String(avatarHtml({ ...liga, perfiles: {} }, jugadorId, { clase: 'avatar--grande', sinCorona: true }));
     btnQuitar.hidden = !foto;
   };
 
-  async function cargarEmail(id) {
-    inputEmail.value = '';
-    if (!id || !acceso || acceso.jugadorId !== id) return;
-    const c = await leerContacto(id);
-    if (c && c.email && selSoy.value === id) inputEmail.value = c.email;
-  }
+  // El correo ya guardado; si no hay, se propone el contacto de la inscripción cuando es un correo.
+  (async () => {
+    const c = esDemo() ? null : await leerContacto(jugadorId);
+    if (!dlg.open || inputEmail.value) return;
+    if (c && c.email) inputEmail.value = c.email;
+    else if (jugador && esEmailValido(jugador.contacto || '')) inputEmail.value = jugador.contacto.trim();
+  })();
 
-  selSoy.addEventListener('change', () => {
-    if (!fotoCambiada) foto = fotoDe(liga, selSoy.value);
-    pintarPrevia();
-    cargarEmail(selSoy.value);
-  });
   $('#mp-archivo', dlg).addEventListener('change', async (e) => {
     const archivo = e.target.files && e.target.files[0];
     if (!archivo) return;
@@ -151,6 +136,53 @@ export async function abrirMiPerfil(liga) {
     e.target.value = '';
   });
   btnQuitar.addEventListener('click', () => { foto = null; fotoCambiada = true; pintarPrevia(); });
-  cargarEmail(inicial);
-  if (!inicial) selSoy.focus();
+  $('[data-cambiar-clave]', dlg).addEventListener('click', abrirCambiarClave);
+  $('[data-salir]', dlg).addEventListener('click', async () => {
+    const ok = await confirmar({ titulo: 'Salir de este dispositivo', mensaje: 'Este dispositivo dejará de reconocerte. Para volver a entrar necesitarás tu clave personal.', textoOk: 'Salir' });
+    if (!ok) return;
+    await salir();
+    if (dlg.open) dlg.close();
+    toast('Saliste de tu perfil en este dispositivo.');
+  });
+}
+
+function abrirCambiarClave() {
+  abrirDialogo({
+    titulo: 'Cambiar mi clave',
+    ancho: 'min(420px, calc(100vw - 32px))',
+    cuerpo: String(h`
+      <div class="campo">
+        <label for="cc-1">Clave nueva</label>
+        <input id="cc-1" type="password" maxlength="${MAX_CLAVE}" autocomplete="new-password">
+      </div>
+      <div class="campo">
+        <label for="cc-2">Repite la clave nueva</label>
+        <input id="cc-2" type="password" maxlength="${MAX_CLAVE}" autocomplete="new-password">
+        <span class="ayuda">Mínimo ${MIN_CLAVE} caracteres. Tus otros dispositivos te pedirán la clave nueva.</span>
+      </div>
+      <div class="aviso aviso--error" data-error hidden></div>
+    `),
+    botones: [
+      { texto: 'Cancelar', clase: 'btn--sec' },
+      {
+        texto: 'Cambiar clave',
+        clase: '',
+        accion: async (d) => {
+          const err = $('[data-error]', d);
+          err.hidden = true;
+          const nueva = $('#cc-1', d).value;
+          if (nueva !== $('#cc-2', d).value) { err.textContent = 'Las dos claves no coinciden.'; err.hidden = false; return false; }
+          try {
+            await cambiarClave(nueva);
+            toast('Clave cambiada.', 'ok');
+            return true;
+          } catch (e) {
+            err.textContent = mensajeError(e);
+            err.hidden = false;
+            return false;
+          }
+        },
+      },
+    ],
+  });
 }

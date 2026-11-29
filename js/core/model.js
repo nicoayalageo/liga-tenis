@@ -112,6 +112,24 @@ export function validarPerfil(datos) {
   return { ok: true, motivo: '', perfil: { email, foto } };
 }
 
+// Clave personal del jugador: se guarda y compara solo su huella (SHA-256), nunca la clave.
+export const MIN_CLAVE = 4;
+export const MAX_CLAVE = 40;
+
+export function validarClave(clave) {
+  const c = String(clave ?? '').trim();
+  if (c.length < MIN_CLAVE) return { ok: false, motivo: `La clave debe tener al menos ${MIN_CLAVE} caracteres.`, clave: c };
+  if (c.length > MAX_CLAVE) return { ok: false, motivo: `La clave no puede superar los ${MAX_CLAVE} caracteres.`, clave: c };
+  return { ok: true, motivo: '', clave: c };
+}
+
+/** Huella de la clave de un jugador, en hexadecimal. Depende del jugador para que dos claves iguales no coincidan. */
+export async function hashClave(jugadorId, clave) {
+  const datos = new TextEncoder().encode(`liga-tenis:${jugadorId}:${String(clave ?? '').trim()}`);
+  const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', datos));
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 export function nombreLugar(config, lugarId) {
   if (!lugarId || lugarId === LUGAR_CONVENIR) return 'A convenir';
   const l = ((config && config.lugares) || []).find((x) => x.id === lugarId);

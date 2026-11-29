@@ -2,7 +2,7 @@
 
 import { h, $, $$ } from '../util.js';
 import { confirmar, pedirTexto, toast } from './components.js';
-import { agregarJugador, renombrarJugador, setJugadorActivo, eliminarJugador } from '../store.js';
+import { agregarJugador, renombrarJugador, setJugadorActivo, eliminarJugador, reiniciarClaveJugador } from '../store.js';
 import { mensajeError } from '../db.js';
 import { pendientes } from '../core/fixtures.js';
 import { avatarHtml } from './avatar.js';
@@ -12,6 +12,7 @@ export function renderJugadoresAdmin(contenedor, ctx) {
   const contactos = ctx.contactos || {};
   const correoDe = (j) => (contactos[j.id] && contactos[j.id].email) || '';
   const jugadores = [...(liga.jugadores || [])].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+  const conClave = (j) => Boolean(liga.perfiles && liga.perfiles[j.id] && liga.perfiles[j.id].conClave === true);
   const partidosDe = (id) => (liga.partidos || []).filter((m) => m.jugador1 === id || m.jugador2 === id).length;
   const pend = pendientes(liga);
   contenedor.innerHTML = String(h`
@@ -25,9 +26,10 @@ export function renderJugadoresAdmin(contenedor, ctx) {
       ${jugadores.length === 0 ? h`<li class="texto-suave">Todavía no hay jugadores.</li>` : jugadores.map((j, i) => h`
         <li data-id="${j.id}" class="${j.activo === false ? 'retirado' : ''}">
           ${avatarHtml(liga, j.id, { clase: i % 2 ? 'avatar--verde' : '', nombre: j.nombre })}
-          <span class="texto"><strong>${j.nombre}</strong>${j.activo === false ? h` <span class="chip chip--error">Retirado</span>` : ''}<small>${partidosDe(j.id)} ${partidosDe(j.id) === 1 ? 'partido registrado' : 'partidos registrados'}${j.activo !== false && pend.some((p) => p.jugador1 === j.id || p.jugador2 === j.id) ? h` · ${pend.filter((p) => p.jugador1 === j.id || p.jugador2 === j.id).length} pendientes` : ''}${correoDe(j) ? h` · ✉ ${correoDe(j)}` : (j.contacto ? h` · ${j.contacto}` : '')}</small></span>
+          <span class="texto"><strong>${j.nombre}</strong>${j.activo === false ? h` <span class="chip chip--error">Retirado</span>` : ''}${conClave(j) ? h` <span class="chip chip--exito" title="Ya creó su clave personal">Con clave</span>` : ''}<small>${partidosDe(j.id)} ${partidosDe(j.id) === 1 ? 'partido registrado' : 'partidos registrados'}${j.activo !== false && pend.some((p) => p.jugador1 === j.id || p.jugador2 === j.id) ? h` · ${pend.filter((p) => p.jugador1 === j.id || p.jugador2 === j.id).length} pendientes` : ''}${correoDe(j) ? h` · ✉ ${correoDe(j)}` : (j.contacto ? h` · ${j.contacto}` : '')}</small></span>
           <span class="acciones">
             <button type="button" class="btn btn--fantasma btn--sm" data-renombrar>Renombrar</button>
+            ${conClave(j) ? h`<button type="button" class="btn btn--fantasma btn--sm" data-reiniciar-clave title="Si olvidó su clave o alguien tomó su perfil">Reiniciar clave</button>` : ''}
             <button type="button" class="btn btn--fantasma btn--sm" data-activo>${j.activo === false ? 'Reactivar' : 'Retirar'}</button>
             ${partidosDe(j.id) === 0 ? h`<button type="button" class="btn btn--fantasma btn--sm" style="color:var(--error)" data-eliminar>Eliminar</button>` : ''}
           </span>
@@ -59,6 +61,12 @@ export function renderJugadoresAdmin(contenedor, ctx) {
         if (!ok) return;
       }
       try { await setJugadorActivo(liga, j.id, !retirar, actor); toast(retirar ? 'Jugador retirado.' : 'Jugador reactivado.', 'ok'); } catch (ex) { toast(mensajeError(ex), 'error'); }
+    });
+    const rc = $('[data-reiniciar-clave]', li);
+    if (rc) rc.addEventListener('click', async () => {
+      const ok = await confirmar({ titulo: 'Reiniciar clave', mensaje: `Se borrará la clave personal de ${j.nombre}. Sus dispositivos dejarán de reconocerlo y tendrá que crear una clave nueva con el PIN de la liga. Su foto, su correo y sus partidos se conservan.`, textoOk: 'Reiniciar clave' });
+      if (!ok) return;
+      try { await reiniciarClaveJugador(liga, j.id, actor); toast('Clave reiniciada. Avísale que cree una nueva.', 'ok', 4500); } catch (ex) { toast(mensajeError(ex), 'error'); }
     });
     const el = $('[data-eliminar]', li);
     if (el) el.addEventListener('click', async () => {

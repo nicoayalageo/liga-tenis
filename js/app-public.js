@@ -17,7 +17,7 @@ import { FORMATOS_LIGA, FORMATOS_PARTIDO } from './core/formats.js';
 import { toast } from './ui/components.js';
 import { montarPlegables } from './ui/plegables.js';
 import { abrirMiPerfil } from './ui/mi-perfil.js';
-import { quienSoy } from './ui/acceso-jugador.js';
+import { quienSoy, identidad, activarDemo } from './ui/acceso-jugador.js';
 import { avatarHtml } from './ui/avatar.js';
 
 aplicarTema();
@@ -27,7 +27,6 @@ montarPlegables($('#contenido'));
 let liga = null;
 let meta = null;
 let desafios = [];
-let uidActual = null;
 const estadoResultados = { filtro: '' };
 const estadoPorJugar = { filtro: 'todos' };
 const misEnvios = montarMisEnvios($('#mis-envios'), () => liga);
@@ -74,7 +73,7 @@ function pintarPorJugar() {
   $('#por-jugar').hidden = !activo;
   $('[href="#por-jugar"]').parentElement.hidden = !activo;
   $$('[data-proponer-partido]').forEach((b) => { b.hidden = !activo; });
-  if (activo) renderPorJugar($('#por-jugar-lista'), liga, desafios, estadoPorJugar, { uid: uidActual });
+  if (activo) renderPorJugar($('#por-jugar-lista'), liga, desafios, estadoPorJugar);
 }
 
 // Acceso a "Mi perfil" en la barra superior: muestra la foto y el nombre del jugador de este navegador.
@@ -86,12 +85,12 @@ function pintarMiPerfil() {
   const yo = activos.find((j) => j.id === quienSoy());
   boton.innerHTML = yo
     ? String(h`${avatarHtml(liga, yo.id)}<span class="perfil-acceso__nombre">${yo.nombre.split(' ')[0]}</span>`)
-    : String(h`<span class="avatar perfil-acceso__anonimo" aria-hidden="true">?</span><span class="perfil-acceso__nombre">Mi perfil</span>`);
-  boton.title = yo ? `Mi perfil: ${yo.nombre}` : 'Elige quién eres y sube tu foto';
+    : String(h`<span class="avatar perfil-acceso__anonimo" aria-hidden="true">?</span><span class="perfil-acceso__nombre">Entrar</span>`);
+  boton.title = yo ? `Mi perfil: ${yo.nombre}` : 'Entra con tu perfil: una sola vez en este dispositivo';
   boton.setAttribute('aria-label', boton.title);
 }
 $('#mi-perfil-acceso').addEventListener('click', () => { if (liga) abrirMiPerfil(liga); });
-document.addEventListener('liga:perfil', pintarMiPerfil);
+document.addEventListener('liga:perfil', () => { pintarMiPerfil(); pintarPorJugar(); });
 
 function pintar() {
   if (!liga) return;
@@ -140,7 +139,7 @@ async function iniciar() {
     liga = ligaDemo;
     if (params.get('modo') === 'acuerdo') liga.config.modoPartidos = 'acuerdo';
     desafios = desafiosDemo;
-    uidActual = 'anon1';
+    activarDemo(params.get('soy') || '');
     meta = { ultimaActualizacion: ligaDemo.config.updatedAt };
     pintar();
     $$('[data-cargar-resultado]').forEach((b) => b.addEventListener('click', () => abrirEnvioResultado(liga)));
@@ -190,9 +189,9 @@ async function iniciar() {
   try {
     const auth = getAuthInstance();
     auth.onAuthStateChanged((u) => {
-      uidActual = u ? u.uid : null;
       if (u) { misEnvios.conectar(u.uid); miInscripcion.conectar(u.uid); }
-      pintarPorJugar();
+      // Confirma con la base de datos quién es el jugador de este navegador (corrige el recuerdo local).
+      identidad().catch(() => {});
     });
   } catch { /* sin Firebase */ }
   montarNavegacion();

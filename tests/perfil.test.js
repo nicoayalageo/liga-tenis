@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { validarPerfil, esEmailValido, MAX_FOTO_CARACTERES } from '../js/core/model.js';
+import { validarPerfil, esEmailValido, MAX_FOTO_CARACTERES, validarClave, hashClave } from '../js/core/model.js';
 import { coronas } from '../js/core/standings.js';
 import { validarDesafio } from '../js/core/desafios.js';
 import { normalizarConfig } from '../js/core/model.js';
@@ -70,4 +70,20 @@ test('validarDesafio: cancha reservada solo con lugar concreto', () => {
   assert.equal(validarDesafio({ ...base, lugarId: 'l_club' }, liga).desafio.canchaReservada, true);
   assert.equal(validarDesafio({ ...base, lugarId: 'convenir' }, liga).desafio.canchaReservada, false);
   assert.equal(validarDesafio({ ...base, lugarId: 'l_club', canchaReservada: false }, liga).desafio.canchaReservada, false);
+});
+
+test('validarClave: entre 4 y 40 caracteres, sin espacios en los extremos', () => {
+  assert.equal(validarClave('abc').ok, false);
+  assert.equal(validarClave('   abc   ').ok, false);
+  assert.deepEqual(validarClave(' saque1 '), { ok: true, motivo: '', clave: 'saque1' });
+  assert.equal(validarClave('x'.repeat(41)).ok, false);
+  assert.equal(validarClave(null).ok, false);
+});
+
+test('hashClave: hexadecimal de 64, estable, distinto por jugador y por clave', async () => {
+  const a = await hashClave('j_ana', 'saque1');
+  assert.match(a, /^[a-f0-9]{64}$/);
+  assert.equal(a, await hashClave('j_ana', ' saque1 '));
+  assert.notEqual(a, await hashClave('j_beto', 'saque1'));
+  assert.notEqual(a, await hashClave('j_ana', 'Saque1'));
 });

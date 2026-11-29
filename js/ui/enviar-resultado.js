@@ -3,25 +3,31 @@
 import { h, $, fmtFechaHora, nombreJugador } from '../util.js';
 import { abrirDialogo, toast } from './components.js';
 import { formularioPartido } from './partido-form.js';
-import { sesionAnonima } from '../auth.js';
 import { enviarPropuesta } from '../store.js';
 import { suscribirMisPropuestas, mensajeError } from '../db.js';
 import { formatScore } from '../core/scoring.js';
 import { datosPartidoDesdeDesafio, describirCuando } from '../core/desafios.js';
 import { nombreLugar } from '../core/model.js';
-import { quienSoy, recordarQuienSoy, accesoGuardado, olvidarAcceso } from './acceso-jugador.js';
+import { comoJugador } from './acceso-jugador.js';
+import { requerirIdentidad } from './entrar.js';
 
 /**
- * Abre el modal para proponer un resultado.
- * opciones.desafio: partido acordado desde el que se carga (jugadores y fecha prellenados, se enlaza al desafío).
+ * Abre el modal para proponer un resultado a nombre del jugador que entró con su perfil.
+ * opciones.desafio: partido acordado desde el que se carga (rival y fecha prellenados, se enlaza al desafío).
  */
-export function abrirEnvioResultado(liga, opciones = {}) {
+export async function abrirEnvioResultado(liga, opciones = {}) {
   const activos = (liga.jugadores || []).filter((j) => j.activo !== false);
   if (activos.length < 2) { toast('Aún no hay suficientes jugadores en la liga.', 'error'); return; }
+  const identidad = await requerirIdentidad(liga, { motivo: 'Para cargar un resultado primero entra con tu perfil. Es una sola vez en este dispositivo.' });
+  if (!identidad) return;
+  const yo = identidad.jugadorId;
   const desafio = opciones.desafio || null;
   const prellenado = desafio ? datosPartidoDesdeDesafio(desafio) : null;
-  const yoGuardado = quienSoy();
-  const esActivo = (id) => activos.some((j) => j.id === id);
+  if (prellenado && ![prellenado.jugador1, prellenado.jugador2].includes(yo)) {
+    toast('Este resultado solo lo pueden cargar los dos jugadores del partido.', 'error', 4500);
+    return;
+  }
+  const rival = prellenado ? (prellenado.jugador1 === yo ? prellenado.jugador2 : prellenado.jugador1) : null;
   const dlg = abrirDialogo({
     titulo: 'Cargar resultado',
     ancho: 'min(640px, calc(100vw - 32px))',
@@ -29,11 +35,6 @@ export function abrirEnvioResultado(liga, opciones = {}) {
       ${desafio ? h`<p class="aviso aviso--ok" style="margin-bottom:14px">Partido acordado: <strong>${nombreJugador(liga, desafio.creadorId)} vs ${nombreJugador(liga, desafio.aceptadoPorId)}</strong> · ${describirCuando(desafio)} · ${nombreLugar(liga.config, desafio.lugarId)}.</p>` : ''}
       <p class="aviso aviso--info" style="margin-bottom:14px">El resultado quedará <strong>pendiente</strong> hasta que el administrador lo apruebe. Recién entonces se verá en la tabla.</p>
       <div data-form></div>
-      <div class="campo">
-        <label for="er-pin">PIN de la liga</label>
-        <input id="er-pin" type="password" inputmode="numeric" autocomplete="off" maxlength="20" placeholder="Te lo entrega el administrador">
-        <span class="ayuda" data-pin-ayuda hidden>Se completó con el PIN guardado en este navegador.</span>
-      </div>
       <div class="aviso aviso--error" data-error hidden></div>
     `),
     botones: [
@@ -46,19 +47,13 @@ export function abrirEnvioResultado(liga, opciones = {}) {
           err.hidden = true;
           const v = form.validar();
           if (!v.ok) { err.textContent = v.errores[0]; err.hidden = false; return false; }
-          const pin = $('#er-pin', d).value.trim();
-          if (!pin) { err.textContent = 'Ingresa el PIN de la liga.'; err.hidden = false; return false; }
           try {
-            const uid = await sesionAnonima();
             const datos = { ...form.leer(), ...(desafio ? { desafioId: desafio.id } : {}) };
-            await enviarPropuesta(liga, datos, pin, uid, datos.jugador1);
-            recordarQuienSoy(datos.jugador1);
+            await comoJugador(({ uid }) => enviarPropuesta(liga, datos, uid, yo));
             toast('Resultado enviado. El administrador lo revisará.', 'ok', 4500);
             return true;
           } catch (e) {
-            if (e && e.code === 'permission-denied') olvidarAcceso();
-            const msg = (e && e.code === 'permission-denied') ? 'PIN incorrecto o datos no válidos. Revisa e intenta de nuevo.' : mensajeError(e);
-            err.textContent = msg;
+            err.textContent = mensajeError(e);
             err.hidden = false;
             return false;
           }
@@ -69,20 +64,10 @@ export function abrirEnvioResultado(liga, opciones = {}) {
   const form = formularioPartido($('[data-form]', dlg), {
     liga,
     modo: 'jugador',
-    fijarJugador1: prellenado ? prellenado.jugador1 : (esActivo(yoGuardado) ? yoGuardado : null),
-    fijarJugador2: prellenado ? prellenado.jugador2 : null,
+    fijarJugador1: yo,
+    fijarJugador2: rival,
     fechaInicial: prellenado ? prellenado.fecha : null,
   });
-  if (!prellenado && yoGuardado && esActivo(yoGuardado)) {
-    // Permitir cambiar "Soy" aunque venga guardado.
-    $('#pf-j1', dlg).disabled = false;
-  }
-  // Si este navegador ya validó el PIN, se completa solo.
-  accesoGuardado().then((a) => {
-    if (!a || !a.pin || !dlg.open) return;
-    const input = $('#er-pin', dlg);
-    if (!input.value) { input.value = a.pin; $('[data-pin-ayuda]', dlg).hidden = false; }
-  }).catch(() => {});
   form.enfocar();
 }
 

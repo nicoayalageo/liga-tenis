@@ -119,11 +119,20 @@ export function puedeAceptar(d, jugadorId, liga, hoy = hoyLocal()) {
   return { ok: true, motivo: '' };
 }
 
-/** ¿Puede este navegador (uid) cancelar el desafío? El creador siempre; quien aceptó, una vez acordado. */
-export function puedeCancelar(d, uid) {
-  if (!d || !uid) return false;
-  if (!['abierto', 'acordado'].includes(d.estado)) return false;
-  return d.creadoPorUid === uid || (d.estado === 'acordado' && d.aceptadoPorUid === uid);
+/**
+ * Quién cancela un desafío según el jugador identificado: 'creador', 'rival' o null si no puede.
+ * El creador cancela mientras esté abierto o acordado; el rival, solo si ya está acordado.
+ */
+export function quienCancela(d, jugadorId) {
+  if (!d || !jugadorId) return null;
+  if (!['abierto', 'acordado'].includes(d.estado)) return null;
+  if (d.creadorId === jugadorId) return 'creador';
+  if (d.estado === 'acordado' && d.aceptadoPorId === jugadorId) return 'rival';
+  return null;
+}
+
+export function puedeCancelar(d, jugadorId) {
+  return quienCancela(d, jugadorId) !== null;
 }
 
 /** Orden: por fecha y hora, luego por creación. */
