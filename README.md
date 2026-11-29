@@ -12,7 +12,7 @@ Sitio público para llevar una liga de tenis: tabla de posiciones, resultados, c
 index.html            Página pública
 admin.html            Administración (requiere cuenta de administrador)
 css/                  Estilos (tokens de color, base, componentes, administración)
-js/core/              Lógica pura sin dependencias: formatos, validación de marcadores, estadísticas, tabla, calendario, playoffs, modelo
+js/core/              Lógica pura sin dependencias: formatos, validación de marcadores, estadísticas, tabla, calendario, playoffs, desafíos, modelo
 js/db.js              Conexión a Firestore y suscripciones en tiempo real
 js/auth.js            Sesión de administradores y jugadores
 js/store.js           Escrituras en Firestore (resultados, propuestas, jugadores, configuración, historial)
@@ -31,6 +31,20 @@ tests/                Pruebas del núcleo (node --test)
 5. Todo cambio queda en **Historial**. El botón **Exportar respaldo** descarga la liga completa en JSON.
 
 Los administradores adicionales crean su cuenta en `admin.html`, verifican su correo y pulsan **Solicitar acceso**; el propietario aprueba desde **Administradores**.
+
+## Partidos a convenir (sin jornadas)
+
+Si la liga no se juega por fechas sino "cuando se pueda", en Configuración → **Organización de los partidos** se elige **Partidos a convenir entre jugadores**. El formato de liga sigue mandando quién juega con quién y cuántas veces; solo cambia la coordinación:
+
+1. El administrador carga los **Lugares de juego** (canchas habituales). Los jugadores siempre tienen además la opción "A convenir".
+2. En la página pública aparece la sección **Partidos por jugar**. Un jugador pulsa **Proponer partido**: elige quién es, día, hora (opcional, puede marcarla como aproximada), lugar y nota, y si el partido es **abierto a cualquiera** o un **desafío a un rival** concreto. La primera vez escribe el PIN; el navegador lo recuerda.
+3. Otro jugador pulsa **Aceptar** (en un desafío directo, solo el rival elegido). El partido pasa a **Acordado** y ambos lo ven con botones para **Cargar resultado**, **Compartir** (WhatsApp) y **Cancelar**.
+4. Al cargar el resultado desde la tarjeta, el formulario viene prellenado y el envío queda pendiente como siempre. Cuando el administrador lo aprueba, el partido acordado pasa a **Jugado**.
+5. Cada jugador ve **Te falta jugar con…** con los rivales que le quedan según el formato, y puede desafiarlos desde ahí. El administrador ve todo en la pestaña **Por jugar** y puede cancelar o ingresar el resultado él mismo.
+
+Activar este modo no borra nada: los partidos aprobados siguen contando igual y el calendario por jornadas, si existía, se conserva oculto por si se vuelve al modo anterior. Los desafíos abiertos cuya fecha pasó se muestran como vencidos y no bloquean nada.
+
+Colecciones nuevas: `desafios` (lectura pública, sin PIN) y `accesosJugador/{uid}` (el PIN validado por cada navegador; si el administrador cambia el PIN, esos accesos dejan de servir). Tras actualizar hay que desplegar reglas e índices con `npm run rules`.
 
 ## Desarrollo
 
@@ -62,6 +76,8 @@ El sitio no tiene servidor, así que los avisos se envían desde Google Apps Scr
 5. Para probarlo, enviar una inscripción desde la página pública y esperar el correo. En **Activadores** se ve el historial de ejecuciones y los errores.
 
 Si cambia el PIN o se agregan administradores no hay que tocar el script. Para dejar de recibir avisos, borrar el disparador en **Activadores**.
+
+El mismo script avisa de los **partidos a convenir**: a los administradores cuando alguien propone un partido o se acuerda uno, y al jugador que propuso cuando le aceptan, siempre que su contacto (el que dio al inscribirse) sea un correo.
 
 ## Licencia
 

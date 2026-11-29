@@ -85,6 +85,32 @@ export function canAddMatch(liga, a, b, opciones = {}) {
 }
 
 /**
+ * Cruces que faltan según el formato, sin depender de un calendario (modo "a convenir").
+ * Para cada par de jugadores activos faltan `vueltas - jugados` encuentros.
+ * Devuelve [{ jugador1, jugador2, faltan }]; vacío si el formato no tiene tope (liga libre).
+ */
+export function crucesPendientesSinCalendario(liga) {
+  const limite = reunionesRequeridas((liga.config || {}).formatoLiga);
+  if (!Number.isFinite(limite)) return [];
+  const activos = (liga.jugadores || []).filter((j) => j.activo !== false).map((j) => j.id);
+  const salida = [];
+  for (let i = 0; i < activos.length; i += 1) {
+    for (let k = i + 1; k < activos.length; k += 1) {
+      const faltan = limite - partidosEntre(liga, activos[i], activos[k], 'liga').length;
+      if (faltan > 0) salida.push({ jugador1: activos[i], jugador2: activos[k], faltan });
+    }
+  }
+  return salida;
+}
+
+/** Rivales (ids) con los que un jugador todavía puede jugar según el formato, con o sin calendario. */
+export function rivalesPendientes(liga, jugadorId) {
+  return crucesPendientesSinCalendario(liga)
+    .filter((c) => c.jugador1 === jugadorId || c.jugador2 === jugadorId)
+    .map((c) => (c.jugador1 === jugadorId ? c.jugador2 : c.jugador1));
+}
+
+/**
  * Cruces pendientes del calendario: por cada par, el k-ésimo cruce del calendario se considera
  * cubierto por el k-ésimo partido jugado entre ellos.
  * Devuelve [{ jornada (1-based), jugador1, jugador2 }].

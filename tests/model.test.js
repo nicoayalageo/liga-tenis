@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   normalizarConfig, newId, hoyLocal, esFechaValida, validarNombreJugador, validarInscripcion, prepararPartido, validateLiga, slug, idJugador, idPartido,
+  normalizarLugares, nombreLugar,
 } from '../js/core/model.js';
 
 test('normalizarConfig rellena y corrige', () => {
@@ -12,6 +13,28 @@ test('normalizarConfig rellena y corrige', () => {
   assert.equal(c.playoffs.clasificados, 32);
   assert.equal(c.h2hModo, 'minitabla');
   assert.equal(normalizarConfig(null).configurada, false);
+});
+
+test('normalizarConfig: modo de partidos y lugares', () => {
+  const c = normalizarConfig({ modoPartidos: 'acuerdo', lugares: [{ nombre: ' Club  Arcilla ', detalle: 'Cancha 2' }, { nombre: 'Club Arcilla' }, { nombre: 'x' }, null, { id: 'convenir', nombre: 'Trampa' }] });
+  assert.equal(c.modoPartidos, 'acuerdo');
+  assert.deepEqual(c.lugares, [{ id: 'l_club-arcilla', nombre: 'Club Arcilla', detalle: 'Cancha 2' }]);
+  assert.equal(normalizarConfig({ modoPartidos: 'otro' }).modoPartidos, 'jornadas');
+  assert.deepEqual(normalizarConfig({ lugares: 'no' }).lugares, []);
+  // Un id explícito se conserva aunque cambie el nombre.
+  assert.equal(normalizarConfig({ lugares: [{ id: 'l_viejo', nombre: 'Nuevo nombre' }] }).lugares[0].id, 'l_viejo');
+  assert.equal(normalizarLugares(Array.from({ length: 30 }, (_, i) => ({ nombre: `Lugar ${i}` }))).length, 20);
+  assert.equal(nombreLugar(c, 'l_club-arcilla'), 'Club Arcilla');
+  assert.equal(nombreLugar(c, 'convenir'), 'A convenir');
+  assert.equal(nombreLugar(c, null), 'A convenir');
+  assert.equal(nombreLugar(c, 'l_borrado'), 'Lugar por definir');
+});
+
+test('prepararPartido conserva desafioId', () => {
+  const cfg = normalizarConfig({});
+  const p = prepararPartido({ jugador1: 'a', jugador2: 'b', sets: [[6, 0], [6, 0]], desafioId: 'd1' }, cfg).partido;
+  assert.equal(p.desafioId, 'd1');
+  assert.equal('desafioId' in prepararPartido({ jugador1: 'a', jugador2: 'b', sets: [[6, 0], [6, 0]] }, cfg).partido, false);
 });
 
 test('ids únicos con prefijo', () => {

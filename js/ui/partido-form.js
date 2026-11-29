@@ -8,7 +8,7 @@ import { FORMATOS_PARTIDO } from '../core/formats.js';
 
 /**
  * Construye el formulario dentro de `contenedor`.
- * opciones: { liga, modo: 'admin'|'jugador', datos (para editar), fijarJugador1, excluirId, permitirPlayoffs }
+ * opciones: { liga, modo: 'admin'|'jugador', datos (para editar), fijarJugador1, fijarJugador2, fechaInicial, excluirId, permitirPlayoffs }
  * Devuelve { leer(), validar(), onChange(fn), destruir() }.
  */
 export function formularioPartido(contenedor, opciones) {
@@ -52,9 +52,9 @@ export function formularioPartido(contenedor, opciones) {
       </div>
       <div class="campo">
         <label for="pf-j2">${modo === 'jugador' ? 'Jugué contra' : 'Jugador 2'}</label>
-        <select id="pf-j2">
+        <select id="pf-j2" ${opciones.fijarJugador2 ? 'disabled' : ''}>
           <option value="">Elegir…</option>
-          ${opcionesJugador(datos ? datos.jugador2 : '', null)}
+          ${opcionesJugador(datos ? datos.jugador2 : opciones.fijarJugador2 || '', null)}
         </select>
         <span class="ayuda" data-ayuda-rival></span>
       </div>
@@ -62,7 +62,7 @@ export function formularioPartido(contenedor, opciones) {
     <div class="fila">
       <div class="campo">
         <label for="pf-fecha">Fecha del partido</label>
-        <input id="pf-fecha" type="date" value="${datos ? datos.fecha : hoyLocal()}" max="${hoyLocal()}">
+        <input id="pf-fecha" type="date" value="${datos ? datos.fecha : opciones.fechaInicial || hoyLocal()}" max="${hoyLocal()}">
       </div>
       <div class="campo">
         <span class="etiqueta">Estado</span>
@@ -225,6 +225,7 @@ export function formularioPartido(contenedor, opciones) {
 
   actualizarRivales();
   if (datos) selJ2.value = datos.jugador2;
+  else if (opciones.fijarJugador2) selJ2.value = opciones.fijarJugador2;
   actualizarFase();
   pintarPrevia();
 
@@ -232,6 +233,9 @@ export function formularioPartido(contenedor, opciones) {
     leer,
     validar,
     onChange(fn) { cb = fn; },
-    enfocar() { (opciones.fijarJugador1 ? selJ2 : selJ1).focus(); },
+    enfocar() {
+      if (opciones.fijarJugador1 && opciones.fijarJugador2) { const inp = $('[data-sets] input', contenedor); if (inp) inp.focus(); return; }
+      (opciones.fijarJugador1 ? selJ2 : selJ1).focus();
+    },
   };
 }

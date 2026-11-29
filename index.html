@@ -32,6 +32,7 @@
         <div class="hero__meta">
           <span class="chip chip--hero chip--vivo" id="actualizado">En vivo</span>
           <span class="chip chip--hero" id="formato"></span>
+          <button type="button" class="btn btn--hero" data-proponer-partido hidden>Proponer partido</button>
           <button type="button" class="btn btn--hero" data-cargar-resultado>Cargar resultado</button>
           <button type="button" class="btn btn--hero" data-inscribirme>Inscribirme</button>
         </div>
@@ -46,6 +47,7 @@
         <li><a href="#tabla-sec" class="activo">Tabla</a></li>
         <li><a href="#resultados-sec">Resultados</a></li>
         <li><a href="#calendario">Calendario</a></li>
+        <li hidden><a href="#por-jugar">Por jugar</a></li>
         <li><a href="#playoffs">Playoffs</a></li>
         <li><a href="#jugadores-sec">Jugadores</a></li>
       </ul>
@@ -85,6 +87,11 @@
       <section id="calendario" hidden>
         <div class="seccion__cabecera"><h2>Calendario</h2><span class="seccion__sub">Los partidos pueden jugarse en cualquier orden</span></div>
         <div id="calendario-lista"></div>
+      </section>
+
+      <section id="por-jugar" hidden>
+        <div class="seccion__cabecera"><h2>Partidos por jugar</h2><span class="seccion__sub">Propón cuándo y dónde puedes jugar; otro jugador acepta y queda acordado</span></div>
+        <div id="por-jugar-lista"></div>
       </section>
 
       <section id="playoffs" hidden>

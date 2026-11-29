@@ -42,6 +42,11 @@ export const ligaDemo = {
     lema: 'Donde cada punto se gana con las zapatillas naranjas.',
     formatoLiga: 'rr1_playoffs',
     formatoPartido: 'bo3_super',
+    modoPartidos: 'jornadas',
+    lugares: [
+      { nombre: 'Club Arcilla', detalle: 'Canchas 1 a 3, Av. del Parque 1200' },
+      { nombre: 'Parque Municipal', detalle: 'Cancha pública, hay que llegar temprano' },
+    ],
     calendario: { generadoEn: '2026-03-01T00:00:00Z', jugadores: cal.jugadores, jornadas: cal.jornadas, libres: cal.libres },
     updatedAt: new Date(Date.now() - 7 * 60000).toISOString(),
     updatedBy: 'Nicolás',
@@ -60,6 +65,23 @@ export const propuestasDemo = [
   { id: 'prop1', fase: 'liga', llaveId: null, jugador1: ids[3], jugador2: ids[1], fecha: '2026-03-27', formatoPartido: 'bo3_super', sets: [[6, 3], [4, 6], [10, 6]], ganador: ids[3], estado: 'completo', nota: '', estadoPropuesta: 'pendiente', enviadoPorUid: 'anon1', enviadoComo: ids[3], creadoEn: new Date(Date.now() - 3600000) },
   { id: 'prop2', fase: 'liga', llaveId: null, jugador1: ids[0], jugador2: ids[5], fecha: '2026-03-28', formatoPartido: 'bo3_super', sets: [[6, 2], [6, 1]], ganador: ids[0], estado: 'completo', nota: '', estadoPropuesta: 'pendiente', enviadoPorUid: 'anon2', enviadoComo: ids[0], creadoEn: new Date(Date.now() - 7200000) },
 ];
+function enDias(n) {
+  const d = new Date();
+  d.setDate(d.getDate() + n);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+export const desafiosDemo = [
+  { id: 'des1', tipo: 'abierto', creadorId: ids[4], creadoPorUid: 'anon5', rivalId: null, fecha: enDias(2), hora: '18:30', horaFlexible: true, lugarId: 'l_club-arcilla', nota: 'Llevo pelotas nuevas', estado: 'abierto', creadoEn: new Date(Date.now() - 3600000) },
+  { id: 'des2', tipo: 'directo', creadorId: ids[1], creadoPorUid: 'anon2', rivalId: ids[3], fecha: enDias(4), hora: '10:00', horaFlexible: false, lugarId: 'l_parque-municipal', nota: '', estado: 'abierto', creadoEn: new Date(Date.now() - 7200000) },
+  { id: 'des3', tipo: 'abierto', creadorId: ids[2], creadoPorUid: 'anon3', rivalId: null, fecha: enDias(6), hora: '', horaFlexible: true, lugarId: 'convenir', nota: 'Cualquier tarde de esa semana', estado: 'abierto', creadoEn: new Date(Date.now() - 86400000) },
+  { id: 'des4', tipo: 'abierto', creadorId: ids[0], creadoPorUid: 'anon1', rivalId: null, fecha: enDias(1), hora: '20:00', horaFlexible: false, lugarId: 'l_club-arcilla', nota: '', estado: 'acordado', aceptadoPorId: ids[1], aceptadoPorUid: 'anon2', aceptadoEn: new Date(Date.now() - 1800000), creadoEn: new Date(Date.now() - 172800000) },
+  { id: 'des5', tipo: 'directo', creadorId: ids[4], creadoPorUid: 'anon5', rivalId: ids[5], fecha: enDias(-1), hora: '19:00', horaFlexible: false, lugarId: 'l_parque-municipal', nota: '', estado: 'acordado', aceptadoPorId: ids[5], aceptadoPorUid: 'anon6', aceptadoEn: new Date(Date.now() - 259200000), creadoEn: new Date(Date.now() - 345600000) },
+  { id: 'des6', tipo: 'abierto', creadorId: ids[5], creadoPorUid: 'anon6', rivalId: null, fecha: enDias(-3), hora: '', horaFlexible: true, lugarId: 'convenir', nota: '', estado: 'abierto', creadoEn: new Date(Date.now() - 600000000) },
+  { id: 'des7', tipo: 'abierto', creadorId: ids[1], creadoPorUid: 'anon2', rivalId: null, fecha: '2026-03-05', hora: '18:00', horaFlexible: false, lugarId: 'l_club-arcilla', nota: '', estado: 'jugado', aceptadoPorId: ids[2], aceptadoPorUid: 'anon3', partidoId: 'p_demo1', creadoEn: new Date('2026-03-01T10:00:00Z') },
+  { id: 'des8', tipo: 'abierto', creadorId: ids[4], creadoPorUid: 'anon5', rivalId: null, fecha: '2026-03-10', hora: '', horaFlexible: true, lugarId: 'convenir', nota: '', estado: 'cancelado', canceladoPor: 'creador', motivoCancel: 'Me lesioné', creadoEn: new Date('2026-03-08T10:00:00Z') },
+];
+
 export const historialDemo = [
   { id: 'h1', accion: 'partido', detalle: 'Resultado ingresado: Ana Pérez vs Fabián Mora · 6-4 3-6 [10-8] · 2026-03-03', actor: 'Nicolás', fecha: '2026-03-03T20:00:00Z' },
   { id: 'h2', accion: 'calendario', detalle: 'Calendario generado: 5 jornadas, 6 jugadores', actor: 'Nicolás', fecha: '2026-03-01T10:00:00Z' },

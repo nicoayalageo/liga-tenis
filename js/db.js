@@ -2,7 +2,7 @@
 
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-app.js';
 import {
-  getFirestore, collection, doc, onSnapshot, query, orderBy, where,
+  getFirestore, collection, doc, onSnapshot, query, orderBy, where, limit, getDoc,
 } from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js';
 import { getAuth } from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-auth.js';
 import { firebaseConfig, FIREBASE_CONFIGURADO } from './firebase-config.js';
@@ -111,6 +111,31 @@ export function suscribirMisInscripciones(uid, callback, onError = () => {}) {
   const { db } = firebase();
   const q = query(collection(db, 'inscripciones'), where('enviadoPorUid', '==', uid), orderBy('creadoEn', 'desc'));
   return onSnapshot(q, (s) => callback(docsDe(s)), onError);
+}
+
+/** Desafíos abiertos y acordados (lo que ve la página pública). */
+export function suscribirDesafiosActivos(callback, onError = () => {}) {
+  const { db } = firebase();
+  const q = query(collection(db, 'desafios'), where('estado', 'in', ['abierto', 'acordado']), orderBy('fecha', 'asc'));
+  return onSnapshot(q, (s) => callback(docsDe(s)), onError);
+}
+
+/** Todos los desafíos recientes, para la administración. */
+export function suscribirDesafiosAdmin(callback, onError = () => {}) {
+  const { db } = firebase();
+  const q = query(collection(db, 'desafios'), orderBy('fecha', 'desc'), limit(200));
+  return onSnapshot(q, (s) => callback(docsDe(s)), onError);
+}
+
+/** PIN e identidad guardados por este navegador, o null si nunca se validó. */
+export async function leerAccesoJugador(uid) {
+  const { db } = firebase();
+  try {
+    const s = await getDoc(doc(db, 'accesosJugador', uid));
+    return s.exists() ? s.data() : null;
+  } catch {
+    return null;
+  }
 }
 
 export function suscribirHistorial(callback, onError = () => {}) {

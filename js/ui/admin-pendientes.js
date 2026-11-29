@@ -110,6 +110,7 @@ export function renderPendientes(contenedor, ctx) {
           </div>
           <div class="propuesta__marcador mono">${formatScore(p)} ${p.ganador ? h`<span class="chip chip--arcilla">Gana ${nombreJugador(liga, p.ganador)}</span>` : ''}</div>
           ${p.fase === 'playoffs' ? h`<span class="chip chip--ocre">Playoffs</span>` : ''}
+          ${p.desafioId ? h`<span class="chip chip--exito" title="Al aprobar, el partido acordado pasa a jugado">Partido acordado</span>` : ''}
           ${ev.ok ? '' : h`<div class="aviso aviso--error" style="margin:8px 0">${ev.motivo}</div>`}
           ${ev.aviso ? h`<div class="aviso aviso--aviso" style="margin:8px 0">${ev.aviso}</div>` : ''}
           <div class="acciones" style="margin-top:10px">

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   generarRoundRobin, canAddMatch, pendientes, ordenSiembra, tamanoLlave, generarPlayoffs, resolverLlave,
-  tieneDependientes, crucesPlayoffsAbiertos, calendarioConResultados,
+  tieneDependientes, crucesPlayoffsAbiertos, calendarioConResultados, crucesPendientesSinCalendario, rivalesPendientes,
 } from '../js/core/fixtures.js';
 
 function verificarRR(ids, vueltas) {
@@ -84,6 +84,24 @@ test('pendientes descuenta partidos jugados y omite inactivos', () => {
   const cal = calendarioConResultados(L);
   assert.equal(cal.length, 3);
   assert.equal(cal.flatMap((j) => j.cruces).filter((c) => c.partido).length, 1);
+});
+
+test('crucesPendientesSinCalendario cuenta por formato, sin jornadas', () => {
+  const L = ligaBase('rr1');
+  L.config.calendario = null;
+  assert.equal(crucesPendientesSinCalendario(L).length, 3);
+  L.partidos.push(partido('p1', 'b', 'a'));
+  const p = crucesPendientesSinCalendario(L);
+  assert.equal(p.length, 2);
+  assert.ok(p.every((c) => c.faltan === 1));
+  assert.deepEqual(rivalesPendientes(L, 'a'), ['c']);
+  assert.deepEqual(rivalesPendientes(L, 'b'), ['c']);
+  assert.deepEqual(rivalesPendientes(L, 'd'), [], 'los inactivos no cuentan');
+  const L2 = ligaBase('rr2');
+  L2.partidos.push(partido('p1', 'a', 'b'));
+  assert.equal(crucesPendientesSinCalendario(L2).find((c) => c.jugador1 === 'a' && c.jugador2 === 'b').faltan, 1);
+  assert.equal(crucesPendientesSinCalendario(L2).reduce((n, c) => n + c.faltan, 0), 5);
+  assert.deepEqual(crucesPendientesSinCalendario(ligaBase('libre')), []);
 });
 
 test('sin calendario no hay pendientes', () => {

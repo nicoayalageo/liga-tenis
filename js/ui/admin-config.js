@@ -2,20 +2,22 @@
 
 import { h, $, $$ } from '../util.js';
 import { confirmar, toast } from './components.js';
-import { FORMATOS_LIGA, FORMATOS_PARTIDO, CRITERIOS_DESEMPATE, PRESETS_DESEMPATE, H2H_MODOS } from '../core/formats.js';
+import { FORMATOS_LIGA, FORMATOS_PARTIDO, CRITERIOS_DESEMPATE, PRESETS_DESEMPATE, H2H_MODOS, MODOS_PARTIDOS } from '../core/formats.js';
 import { guardarConfig, guardarPin, generarCalendario, borrarCalendario, generarLlavePlayoffs, borrarLlavePlayoffs } from '../store.js';
 import { mensajeError } from '../db.js';
-import { validateLiga, normalizarConfig } from '../core/model.js';
+import { validateLiga, normalizarConfig, MAX_LUGARES } from '../core/model.js';
 import { pendientes } from '../core/fixtures.js';
 
 export function renderConfig(contenedor, ctx) {
   const { liga, actor, acceso } = ctx;
   const c = liga.config;
   let criterios = [...c.desempate];
+  let lugares = (c.lugares || []).map((l) => ({ ...l }));
   const hayPartidos = (liga.partidos || []).length > 0;
   const hayPlayoffsPartidos = (liga.partidos || []).some((m) => m.fase === 'playoffs');
   const activos = (liga.jugadores || []).filter((j) => j.activo !== false).length;
   const pend = pendientes(liga).length;
+  const modoAcuerdo = c.modoPartidos === 'acuerdo';
 
   contenedor.innerHTML = String(h`
     <form data-form class="pila" novalidate>
@@ -33,6 +35,23 @@ export function renderConfig(contenedor, ctx) {
         ${hayPartidos ? h`<p class="aviso aviso--aviso" style="margin-bottom:10px">Ya hay partidos registrados. Si cambias a un formato con menos enfrentamientos permitidos, se verificará que ningún par los supere.</p>` : ''}
         <div class="tarjetas-opcion">
           ${Object.entries(FORMATOS_LIGA).map(([id, f]) => h`<label class="opcion"><input type="radio" name="formatoLiga" value="${id}" ${c.formatoLiga === id ? 'checked' : ''}><strong>${f.label}</strong><small>${f.desc}</small></label>`)}
+        </div>
+      </section>
+
+      <section class="tarjeta conf-seccion">
+        <h3>Organización de los partidos</h3>
+        <p class="texto-suave" style="font-size:0.9rem">Cambiar el modo no toca ningún partido ya registrado ni el calendario guardado: solo cambia cómo se coordinan los partidos que faltan.</p>
+        <div class="tarjetas-opcion">
+          ${Object.entries(MODOS_PARTIDOS).map(([id, m]) => h`<label class="opcion"><input type="radio" name="modoPartidos" value="${id}" ${c.modoPartidos === id ? 'checked' : ''}><strong>${m.label}</strong><small>${m.desc}</small></label>`)}
+        </div>
+        <div data-bloque-lugares style="margin-top:14px">
+          <span class="etiqueta" style="font-weight:700;font-size:0.9rem">Lugares de juego</span>
+          <p class="texto-suave" style="font-size:0.9rem;margin:4px 0 8px">Las canchas donde suelen jugar. Los jugadores eligen una al proponer un partido (además de "A convenir").</p>
+          <ul class="lista-orden" data-lugares></ul>
+          <div class="acciones" style="margin-top:8px">
+            <button type="button" class="btn btn--sec btn--sm" data-agregar-lugar>+ Agregar lugar</button>
+            <span class="texto-suave" style="font-size:0.85rem">Se guardan con el botón "Guardar configuración".</span>
+          </div>
         </div>
       </section>
 
@@ -97,8 +116,9 @@ export function renderConfig(contenedor, ctx) {
     <section class="tarjeta conf-seccion" style="margin-top:18px">
       <h3>Calendario</h3>
       <p class="texto-suave">${c.calendario ? h`Calendario vigente con ${c.calendario.jornadas.length} jornadas (${c.calendario.jugadores.length} jugadores). Faltan ${pend} partidos.` : 'Aún no hay calendario. Se genera con los jugadores activos.'}</p>
+      ${modoAcuerdo ? h`<p class="aviso aviso--info" style="margin-bottom:10px">En el modo "a convenir" no se usan jornadas: la sección Calendario no se muestra en la página pública${c.calendario ? ' y el calendario guardado se conserva por si vuelves al modo por jornadas' : ''}.</p>` : ''}
       <div class="acciones">
-        <button type="button" class="btn btn--verde" data-generar-cal ${activos < 2 || !c.formatoLiga.startsWith('rr') ? 'disabled' : ''}>${c.calendario ? 'Regenerar calendario' : 'Generar calendario'}</button>
+        <button type="button" class="btn btn--verde" data-generar-cal ${activos < 2 || !c.formatoLiga.startsWith('rr') || modoAcuerdo ? 'disabled' : ''}>${c.calendario ? 'Regenerar calendario' : 'Generar calendario'}</button>
         ${c.calendario ? h`<button type="button" class="btn btn--peligro" data-borrar-cal>Quitar calendario</button>` : ''}
         ${!c.formatoLiga.startsWith('rr') ? h`<span class="texto-suave">El formato libre no usa calendario.</span>` : ''}
       </div>
@@ -158,6 +178,34 @@ export function renderConfig(contenedor, ctx) {
   $('#cf-h2h', contenedor).addEventListener('change', pintarCriterios);
   pintarCriterios();
 
+  // ----- lugares -----
+  const listaLugares = $('[data-lugares]', contenedor);
+  function pintarLugares() {
+    listaLugares.innerHTML = lugares.length === 0
+      ? String(h`<li class="texto-suave">Sin lugares: los jugadores solo podrán elegir "A convenir".</li>`)
+      : lugares.map((l, i) => String(h`
+        <li class="lugar-fila" data-lugar="${i}">
+          <span class="num">${i + 1}</span>
+          <input type="text" class="entrada" maxlength="60" placeholder="Nombre (ej.: Club Arcilla)" value="${l.nombre}" data-lugar-nombre aria-label="Nombre del lugar">
+          <input type="text" class="entrada" maxlength="120" placeholder="Detalle (cancha, dirección…)" value="${l.detalle || ''}" data-lugar-detalle aria-label="Detalle del lugar">
+          <button type="button" class="btn btn--fantasma btn--sm" data-quitar-lugar="${i}" aria-label="Quitar lugar">✕</button>
+        </li>`)).join('');
+    $$('[data-lugar]', listaLugares).forEach((li) => {
+      const i = Number(li.dataset.lugar);
+      $('[data-lugar-nombre]', li).addEventListener('input', (e) => { lugares[i].nombre = e.target.value; });
+      $('[data-lugar-detalle]', li).addEventListener('input', (e) => { lugares[i].detalle = e.target.value; });
+    });
+    $$('[data-quitar-lugar]', listaLugares).forEach((b) => b.addEventListener('click', () => { lugares.splice(Number(b.dataset.quitarLugar), 1); pintarLugares(); }));
+    $('[data-agregar-lugar]', contenedor).disabled = lugares.length >= MAX_LUGARES;
+  }
+  $('[data-agregar-lugar]', contenedor).addEventListener('click', () => {
+    lugares.push({ id: '', nombre: '', detalle: '' });
+    pintarLugares();
+    const ultimo = $$('[data-lugar-nombre]', listaLugares).at(-1);
+    if (ultimo) ultimo.focus();
+  });
+  pintarLugares();
+
   const bloquePlayoffs = $('[data-bloque-playoffs]', contenedor);
   const refrescarPlayoffs = () => { bloquePlayoffs.hidden = !$('input[name="formatoLiga"]:checked', contenedor).value.endsWith('_playoffs'); };
   $$('input[name="formatoLiga"]', contenedor).forEach((r) => r.addEventListener('change', refrescarPlayoffs));
@@ -180,8 +228,12 @@ export function renderConfig(contenedor, ctx) {
       desempate: criterios,
       h2hModo: $('#cf-h2h', contenedor).value,
       playoffs: { clasificados: Number($('#cf-clas', contenedor).value), tercerPuesto: $('#cf-3p', contenedor).checked },
+      modoPartidos: $('input[name="modoPartidos"]:checked', contenedor).value,
+      // Los lugares existentes conservan su id (los desafíos lo referencian); los nuevos lo reciben al normalizar.
+      lugares: lugares.filter((l) => l.nombre.trim().length >= 2),
     };
     if (!cambios.nombre.trim()) { toast('La liga necesita un nombre.', 'error'); return; }
+    if (lugares.some((l) => l.nombre.trim().length > 0 && l.nombre.trim().length < 2)) { toast('Cada lugar necesita un nombre de al menos 2 caracteres.', 'error'); return; }
     const nueva = normalizarConfig({ ...c, ...cambios });
     const errores = validateLiga({ ...liga, config: nueva });
     const graves = errores.filter((x) => /permite/.test(x));

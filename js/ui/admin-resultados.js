@@ -9,11 +9,15 @@ import { mensajeError } from '../db.js';
 import { ordenarPartidos } from '../core/stats.js';
 import { formatScore } from '../core/scoring.js';
 
-export function abrirFormularioPartido(ctx, datos = null) {
+/**
+ * opciones (solo para un partido nuevo): { fijarJugador1, fijarJugador2, fechaInicial, desafioId }
+ * para ingresar el resultado de un partido acordado.
+ */
+export function abrirFormularioPartido(ctx, datos = null, opciones = {}) {
   const { liga, actor } = ctx;
   let form = null;
   const dlg = abrirDialogo({
-    titulo: datos ? 'Editar resultado' : 'Nuevo resultado',
+    titulo: datos ? 'Editar resultado' : (opciones.desafioId ? 'Resultado del partido acordado' : 'Nuevo resultado'),
     ancho: 'min(640px, calc(100vw - 32px))',
     cuerpo: '<div data-form></div><div class="aviso aviso--error" data-error hidden></div>',
     botones: [
@@ -28,7 +32,7 @@ export function abrirFormularioPartido(ctx, datos = null) {
           if (!v.ok) { err.textContent = v.errores[0]; err.hidden = false; return false; }
           try {
             if (datos) await editarPartido(liga, datos.id, form.leer(), actor);
-            else await crearPartido(liga, form.leer(), actor);
+            else await crearPartido(liga, { ...form.leer(), ...(opciones.desafioId ? { desafioId: opciones.desafioId } : {}) }, actor);
             toast(datos ? 'Resultado actualizado.' : 'Resultado publicado.', 'ok');
             return true;
           } catch (ex) {
@@ -38,7 +42,12 @@ export function abrirFormularioPartido(ctx, datos = null) {
       },
     ],
   });
-  form = formularioPartido($('[data-form]', dlg), { liga, modo: 'admin', datos, excluirId: datos ? datos.id : null });
+  form = formularioPartido($('[data-form]', dlg), {
+    liga, modo: 'admin', datos, excluirId: datos ? datos.id : null,
+    fijarJugador1: datos ? null : opciones.fijarJugador1 || null,
+    fijarJugador2: datos ? null : opciones.fijarJugador2 || null,
+    fechaInicial: datos ? null : opciones.fechaInicial || null,
+  });
   form.enfocar();
 }
 

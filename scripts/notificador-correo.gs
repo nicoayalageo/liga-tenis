@@ -21,6 +21,9 @@ var BASE = 'https://firestore.googleapis.com/v1/projects/' + PROYECTO + '/databa
 function revisarPendientes() {
   var inscripciones = pendientesSinAviso_('inscripciones', 'estado');
   var propuestas = pendientesSinAviso_('propuestas', 'estadoPropuesta');
+  var desafiosAbiertos = pendientesSinAviso_('desafios', 'estado', 'abierto');
+  var desafiosAcordados = pendientesSinAviso_('desafios', 'estado', 'acordado');
+  if (desafiosAbiertos.length || desafiosAcordados.length) avisarDesafios_(desafiosAbiertos, desafiosAcordados);
   if (inscripciones.length === 0 && propuestas.length === 0) return;
 
   var jugadores = nombresJugadores_();
@@ -56,17 +59,105 @@ function revisarPendientes() {
   inscripciones.concat(propuestas).forEach(function (d) { marcarAvisado_(d.nombre); });
 }
 
+// ---------- Partidos a convenir ----------
+
+var ASUNTO_DESAFIOS = 'Liga de tenis: partidos por jugar';
+var URL_PUBLICA = URL_ADMIN.replace(/admin\.html$/, 'index.html#por-jugar');
+
+function pareceCorreo_(s) {
+  return typeof s === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s.trim());
+}
+
+function cuandoDonde_(f, lugares) {
+  var lugar = !f.lugarId || f.lugarId === 'convenir' ? 'a convenir' : (lugares[f.lugarId] || 'lugar por definir');
+  var hora = f.hora ? ' ' + f.hora + (f.horaFlexible ? ' (aprox.)' : '') : ', hora a convenir';
+  return (f.fecha || '') + hora + ' · ' + lugar;
+}
+
+/**
+ * Avisa de los desafíos nuevos (a los administradores) y de los acordados (al jugador que propuso,
+ * si su contacto es un correo, y a los administradores). Marca cada documento como avisado.
+ */
+function avisarDesafios_(abiertos, acordados) {
+  var jugadores = datosJugadores_();
+  var lugares = lugaresLiga_();
+  var nombre = function (id) { return (jugadores[id] && jugadores[id].nombre) || id || '—'; };
+  var admins = correosAdmins_();
+  var lineas = [];
+
+  if (abiertos.length) {
+    lineas.push(abiertos.length === 1 ? 'Nuevo partido propuesto:' : 'Nuevos partidos propuestos (' + abiertos.length + '):');
+    abiertos.forEach(function (d) {
+      var f = d.campos;
+      var quien = f.tipo === 'directo' ? nombre(f.creadorId) + ' desafía a ' + nombre(f.rivalId) : nombre(f.creadorId) + ' busca rival';
+      lineas.push('  - ' + quien + ' · ' + cuandoDonde_(f, lugares) + (f.nota ? ' · "' + f.nota + '"' : ''));
+    });
+    lineas.push('');
+  }
+
+  if (acordados.length) {
+    lineas.push(acordados.length === 1 ? 'Partido acordado:' : 'Partidos acordados (' + acordados.length + '):');
+    acordados.forEach(function (d) {
+      var f = d.campos;
+      lineas.push('  - ' + nombre(f.creadorId) + ' vs ' + nombre(f.aceptadoPorId) + ' · ' + cuandoDonde_(f, lugares));
+    });
+    lineas.push('');
+  }
+  lineas.push('Ver todos en: ' + URL_PUBLICA);
+  MailApp.sendEmail({ to: admins.join(','), subject: ASUNTO_DESAFIOS, body: lineas.join('\n') });
+
+  // Aviso personal a quien propuso, cuando su contacto es un correo.
+  acordados.forEach(function (d) {
+    var f = d.campos;
+    var creador = jugadores[f.creadorId];
+    if (!creador || !pareceCorreo_(creador.contacto)) return;
+    var cuerpo = [
+      'Hola ' + creador.nombre + ',',
+      '',
+      nombre(f.aceptadoPorId) + ' aceptó tu partido: ' + cuandoDonde_(f, lugares) + '.',
+      (jugadores[f.aceptadoPorId] && jugadores[f.aceptadoPorId].contacto) ? 'Contacto: ' + jugadores[f.aceptadoPorId].contacto : '',
+      '',
+      'Cuando jueguen, carguen el resultado desde la tarjeta del partido en ' + URL_PUBLICA,
+    ].join('\n');
+    MailApp.sendEmail({ to: creador.contacto.trim(), subject: 'Liga de tenis: ' + nombre(f.aceptadoPorId) + ' aceptó tu partido', body: cuerpo });
+  });
+
+  abiertos.concat(acordados).forEach(function (d) { marcarAvisado_(d.nombre); });
+}
+
+function datosJugadores_() {
+  var resp = UrlFetchApp.fetch(BASE + '/jugadores?pageSize=300', { headers: cabeceras_(), muteHttpExceptions: true });
+  var mapa = {};
+  if (resp.getResponseCode() !== 200) return mapa;
+  var datos = JSON.parse(resp.getContentText());
+  (datos.documents || []).forEach(function (d) {
+    var id = d.name.split('/').pop();
+    var f = aPlano_(d.fields || {});
+    mapa[id] = { nombre: f.nombre || id, contacto: f.contacto || '' };
+  });
+  return mapa;
+}
+
+function lugaresLiga_() {
+  var resp = UrlFetchApp.fetch(BASE + '/liga/config', { headers: cabeceras_(), muteHttpExceptions: true });
+  var mapa = {};
+  if (resp.getResponseCode() !== 200) return mapa;
+  var cfg = aPlano_(JSON.parse(resp.getContentText()).fields || {});
+  (cfg.lugares || []).forEach(function (l) { if (l && l.id) mapa[l.id] = l.nombre; });
+  return mapa;
+}
+
 // ---------- Firestore ----------
 
 function cabeceras_() {
   return { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() };
 }
 
-function pendientesSinAviso_(coleccion, campoEstado) {
+function pendientesSinAviso_(coleccion, campoEstado, valorEstado) {
   var cuerpo = {
     structuredQuery: {
       from: [{ collectionId: coleccion }],
-      where: { fieldFilter: { field: { fieldPath: campoEstado }, op: 'EQUAL', value: { stringValue: 'pendiente' } } },
+      where: { fieldFilter: { field: { fieldPath: campoEstado }, op: 'EQUAL', value: { stringValue: valorEstado || 'pendiente' } } },
       limit: 50,
     },
   };

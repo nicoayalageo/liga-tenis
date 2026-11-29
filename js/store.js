@@ -5,8 +5,9 @@ import {
 } from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js';
 import { getDb } from './db.js';
 import { codificar } from './core/firestore-codec.js';
-import { newId, normalizarConfig, LigaError, validarNombreJugador, validarInscripcion, prepararPartido, idJugador, idPartido } from './core/model.js';
+import { newId, normalizarConfig, LigaError, validarNombreJugador, validarInscripcion, prepararPartido, idJugador, idPartido, normalizarLugares } from './core/model.js';
 import { canAddMatch, generarRoundRobin, generarPlayoffs, tieneDependientes, crucesPlayoffsAbiertos, pendientes } from './core/fixtures.js';
+import { validarDesafio, puedeAceptar, puedeCancelar } from './core/desafios.js';
 import { computeStandings } from './core/standings.js';
 import { formatScore } from './core/scoring.js';
 import { partidosEntre } from './core/stats.js';
@@ -186,6 +187,7 @@ export async function crearPartido(liga, datos, actor, extra = {}) {
   const id = idPartido(liga, prep.partido);
   const registro = {
     ...prep.partido,
+    desafioId: prep.partido.desafioId || extra.desafioId || null,
     origen: extra.origen || 'admin',
     propuestaId: extra.propuestaId || null,
     ingresadoPor: actor || null,
@@ -197,7 +199,15 @@ export async function crearPartido(liga, datos, actor, extra = {}) {
     const ref = doc(db, 'partidos', id);
     const existente = await tx.get(ref);
     if (existente.exists()) throw new LigaError(MENSAJE_PARTIDO_DUPLICADO);
+    // Si el resultado corresponde a un partido acordado, el desafío pasa a "jugado".
+    let refDesafio = null;
+    if (registro.desafioId) {
+      refDesafio = doc(db, 'desafios', registro.desafioId);
+      const sd = await tx.get(refDesafio);
+      if (!sd.exists() || !['abierto', 'acordado'].includes(sd.data().estado)) refDesafio = null;
+    }
     tx.set(ref, paraFirestore(registro));
+    if (refDesafio) tx.update(refDesafio, { estado: 'jugado', partidoId: id, jugadoEn: ahoraIso() });
     entradaHistorial(tx, db, 'partido', `Resultado ingresado: ${descripcionPartido(liga, registro)}`, actor);
   });
   return id;
@@ -274,8 +284,17 @@ export async function aprobarPropuesta(liga, propuesta, datosFinales, actor) {
     const refPartido = doc(db, 'partidos', idNuevo);
     const yaExiste = await tx.get(refPartido);
     if (yaExiste.exists()) throw new LigaError(MENSAJE_PARTIDO_DUPLICADO);
+    // Si el resultado viene de un partido acordado, el desafío pasa a "jugado" en la misma transacción.
+    const desafioId = propuesta.desafioId || prep.partido.desafioId || null;
+    let refDesafio = null;
+    if (desafioId) {
+      refDesafio = doc(db, 'desafios', desafioId);
+      const sd = await tx.get(refDesafio);
+      if (!sd.exists() || !['abierto', 'acordado'].includes(sd.data().estado)) refDesafio = null;
+    }
     tx.set(refPartido, paraFirestore({
       ...prep.partido,
+      desafioId,
       origen: 'propuesta',
       propuestaId: propuesta.id,
       ingresadoPor: actor || null,
@@ -284,6 +303,7 @@ export async function aprobarPropuesta(liga, propuesta, datosFinales, actor) {
       editadoEn: null,
       enviadoComo: propuesta.enviadoComo || null,
     }));
+    if (refDesafio) tx.update(refDesafio, { estado: 'jugado', partidoId: idNuevo, propuestaId: propuesta.id, jugadoEn: ahoraIso() });
     tx.update(ref, { estadoPropuesta: 'aprobada', resueltoPor: actor || null, resueltoEn: ahoraIso(), partidoId: idNuevo, pin: '' });
     entradaHistorial(tx, db, 'propuesta', `Propuesta aprobada: ${descripcionPartido(liga, prep.partido)}`, actor);
   });
@@ -305,6 +325,71 @@ export async function rechazarPropuesta(liga, propuesta, motivo, actor) {
 export async function eliminarPropuesta(propuesta) {
   const db = getDb();
   await deleteDoc(doc(db, 'propuestas', propuesta.id));
+}
+
+// ---------- Partidos a convenir (desafíos) ----------
+
+/**
+ * Guarda el PIN validado para este navegador. Las reglas rechazan la escritura si el PIN no coincide,
+ * por lo que un `permission-denied` aquí significa PIN incorrecto.
+ */
+export async function guardarAccesoJugador(uid, pin, jugadorId) {
+  const db = getDb();
+  const limpio = String(pin || '').trim();
+  if (!limpio) throw new LigaError('Ingresa el PIN de la liga.');
+  await setDoc(doc(db, 'accesosJugador', uid), { pin: limpio, jugadorId: String(jugadorId || ''), creadoEn: serverTimestamp() });
+}
+
+export async function crearDesafio(liga, datos, uid) {
+  const db = getDb();
+  const v = validarDesafio(datos, liga);
+  if (!v.ok) throw new LigaError(v.motivo);
+  const registro = {
+    ...v.desafio,
+    creadoPorUid: uid,
+    estado: 'abierto',
+    creadoEn: serverTimestamp(),
+  };
+  const ref = await addDoc(collection(db, 'desafios'), registro);
+  return ref.id;
+}
+
+export async function aceptarDesafio(liga, desafio, jugadorId, uid) {
+  const db = getDb();
+  const v = puedeAceptar(desafio, jugadorId, liga);
+  if (!v.ok) throw new LigaError(v.motivo);
+  await runTransaction(db, async (tx) => {
+    const ref = doc(db, 'desafios', desafio.id);
+    const s = await tx.get(ref);
+    if (!s.exists()) throw new LigaError('Este desafío ya no existe.');
+    if (s.data().estado !== 'abierto') throw new LigaError('Alguien aceptó este desafío antes que tú.');
+    tx.update(ref, { estado: 'acordado', aceptadoPorId: jugadorId, aceptadoPorUid: uid, aceptadoEn: serverTimestamp() });
+  });
+}
+
+/** Cancela un desafío. Como jugador: `quien` es 'creador' o 'rival'; como administrador: 'admin'. */
+export async function cancelarDesafio(liga, desafio, quien, uid, motivo, actor = null) {
+  const db = getDb();
+  if (quien !== 'admin' && !puedeCancelar(desafio, uid)) throw new LigaError('No puedes cancelar este desafío.');
+  const motivoLimpio = String(motivo || '').trim().slice(0, 200);
+  if (quien === 'admin') {
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'desafios', desafio.id), { estado: 'cancelado', canceladoPor: 'admin', canceladoEn: ahoraIso(), motivoCancel: motivoLimpio });
+    entradaHistorial(batch, db, 'desafio', `Desafío cancelado: ${nombre(liga, desafio.creadorId)}${desafio.aceptadoPorId ? ` vs ${nombre(liga, desafio.aceptadoPorId)}` : ''} · ${desafio.fecha}${motivoLimpio ? ` (${motivoLimpio})` : ''}`, actor);
+    await batch.commit();
+    return;
+  }
+  await runTransaction(db, async (tx) => {
+    const ref = doc(db, 'desafios', desafio.id);
+    const s = await tx.get(ref);
+    if (!s.exists()) throw new LigaError('Este desafío ya no existe.');
+    if (!['abierto', 'acordado'].includes(s.data().estado)) throw new LigaError('Este desafío ya fue resuelto.');
+    tx.update(ref, { estado: 'cancelado', canceladoPor: quien, canceladoEn: serverTimestamp(), motivoCancel: motivoLimpio });
+  });
+}
+
+export async function guardarLugares(liga, lugares, actor) {
+  return guardarConfig(liga, { lugares: normalizarLugares(lugares) }, actor);
 }
 
 // ---------- Calendario y playoffs ----------

@@ -4,13 +4,14 @@ import { $, $$, h } from './util.js';
 import { aplicarTema, montarBotonTema } from './theme.js';
 import {
   FIREBASE_CONFIGURADO, suscribirLiga, suscribirPropuestasPendientes, suscribirInscripcionesPendientes, suscribirHistorial,
-  suscribirAdmins, suscribirSolicitudes, suscribirAcceso, mensajeError,
+  suscribirAdmins, suscribirSolicitudes, suscribirAcceso, suscribirDesafiosAdmin, mensajeError,
 } from './db.js';
 import { observarSesion, cerrarSesion, reenviarVerificacion, recargarUsuario, intentarAltaPropietario, solicitarAdmin } from './auth.js';
 import { montarTabs, toast } from './ui/components.js';
 import { renderAcceso } from './ui/admin-auth.js';
 import { renderPendientes } from './ui/admin-pendientes.js';
 import { renderResultadosAdmin } from './ui/admin-resultados.js';
+import { renderDesafiosAdmin } from './ui/admin-desafios.js';
 import { renderJugadoresAdmin } from './ui/admin-jugadores.js';
 import { renderConfig } from './ui/admin-config.js';
 import { renderAdmins } from './ui/admin-admins.js';
@@ -25,6 +26,7 @@ const estado = {
   sesion: null,
   propuestas: [],
   inscripciones: [],
+  desafios: [],
   historial: [],
   admins: [],
   solicitudes: [],
@@ -50,6 +52,7 @@ function ctx() {
     uid: estado.sesion && estado.sesion.user ? estado.sesion.user.uid : null,
     propuestas: estado.propuestas,
     inscripciones: estado.inscripciones,
+    desafios: estado.desafios,
     historial: estado.historial,
     admins: estado.admins,
     solicitudes: estado.solicitudes,
@@ -70,10 +73,12 @@ function pintarPanel() {
   contador.textContent = n;
   contador.hidden = n === 0;
   document.title = `${n ? `(${n}) ` : ''}Administración · Liga de Tenis`;
+  pintarDesafiosBadge();
   const c = ctx();
   switch (estado.tab) {
     case 'pendientes': renderPendientes($('#panel-pendientes'), c); break;
     case 'resultados': renderResultadosAdmin($('#panel-resultados'), c, estadoResultados); break;
+    case 'por-jugar': renderDesafiosAdmin($('#panel-por-jugar'), c); break;
     case 'jugadores': renderJugadoresAdmin($('#panel-jugadores'), c); break;
     case 'config':
       // La configuración solo se repinta al entrar a la pestaña, para no perder lo que se está editando.
@@ -96,11 +101,19 @@ function conectarAdmin() {
   subsAdmin = [
     suscribirPropuestasPendientes((l) => { estado.propuestas = l; pintarPanel(); }, onErr),
     suscribirInscripcionesPendientes((l) => { estado.inscripciones = l; pintarPanel(); }, onErr),
+    suscribirDesafiosAdmin((l) => { estado.desafios = l; pintarDesafiosBadge(); if (estado.tab === 'por-jugar') pintarPanel(); }, onErr),
     suscribirHistorial((l) => { estado.historial = l; if (estado.tab === 'historial') pintarPanel(); }, onErr),
     suscribirAdmins((l) => { estado.admins = l; if (estado.tab === 'admins') pintarPanel(); }, onErr),
     suscribirSolicitudes((l) => { estado.solicitudes = l; pintarSolicitudesBadge(); if (estado.tab === 'admins') pintarPanel(); }, onErr),
     suscribirAcceso((a) => { estado.acceso = a; if (estado.tab === 'config') { estado.configPintada = false; pintarPanel(); } }, onErr),
   ];
+}
+
+function pintarDesafiosBadge() {
+  const b = $('[data-tab="por-jugar"] .contador');
+  const n = estado.desafios.filter((d) => ['abierto', 'acordado'].includes(d.estado)).length;
+  b.textContent = n;
+  b.hidden = n === 0;
 }
 
 function pintarSolicitudesBadge() {
@@ -170,10 +183,12 @@ async function iniciar() {
   const params = new URLSearchParams(location.search);
   if (params.has('demo')) {
     if (params.get('tema')) document.documentElement.setAttribute('data-theme', params.get('tema'));
-    const { ligaDemo, propuestasDemo, inscripcionesDemo, historialDemo } = await import('./demo-data.js');
+    const { ligaDemo, propuestasDemo, inscripcionesDemo, historialDemo, desafiosDemo } = await import('./demo-data.js');
     estado.liga = ligaDemo;
+    if (params.get('modo') === 'acuerdo') estado.liga.config.modoPartidos = 'acuerdo';
     estado.propuestas = propuestasDemo;
     estado.inscripciones = inscripcionesDemo;
+    estado.desafios = desafiosDemo;
     estado.historial = historialDemo;
     estado.admins = [{ id: 'uid-demo', email: 'admin@ejemplo.cl', nombre: 'Nicolás' }];
     estado.solicitudes = [{ id: 'uid-2', email: 'amigo@ejemplo.cl', nombre: 'Pedro', creadoEn: new Date() }];
@@ -200,7 +215,7 @@ async function iniciar() {
   $('[data-salir-barra]').addEventListener('click', async () => { await cerrarSesion(); location.reload(); });
   $('[data-exportar]').addEventListener('click', () => {
     if (!estado.liga) return;
-    const blob = new Blob([exportarLiga(estado.liga, { propuestasPendientes: estado.propuestas })], { type: 'application/json' });
+    const blob = new Blob([exportarLiga(estado.liga, { propuestasPendientes: estado.propuestas, desafios: estado.desafios })], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = `liga-${new Date().toISOString().slice(0, 10)}.json`;

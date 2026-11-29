@@ -1,7 +1,7 @@
 // Modelo de la liga: valores por defecto, ids, normalización y validación integral.
 // Módulo puro: sin DOM ni Firebase.
 
-import { FORMATOS_LIGA, FORMATOS_PARTIDO, CRITERIOS_DESEMPATE, PRESETS_DESEMPATE } from './formats.js';
+import { FORMATOS_LIGA, FORMATOS_PARTIDO, CRITERIOS_DESEMPATE, PRESETS_DESEMPATE, MODOS_PARTIDOS } from './formats.js';
 import { validateMatch } from './scoring.js';
 import { reunionesRequeridas } from './fixtures.js';
 import { partidosEntre } from './stats.js';
@@ -32,6 +32,8 @@ export function configPorDefecto() {
     desempate: [...PRESETS_DESEMPATE.usta.criterios],
     h2hModo: PRESETS_DESEMPATE.usta.h2hModo,
     playoffs: { clasificados: 4, tercerPuesto: false },
+    modoPartidos: 'jornadas',
+    lugares: [],
     calendario: null,
     fechaInicio: null,
     updatedAt: null,
@@ -56,10 +58,42 @@ export function normalizarConfig(cfg) {
   c.playoffs.clasificados = Math.max(2, Math.min(32, Number(c.playoffs.clasificados) || 4));
   c.playoffs.tercerPuesto = Boolean(c.playoffs.tercerPuesto);
   if (c.calendario && !Array.isArray(c.calendario.jornadas)) c.calendario = null;
+  if (!MODOS_PARTIDOS[c.modoPartidos]) c.modoPartidos = base.modoPartidos;
+  c.lugares = normalizarLugares(c.lugares);
   c.nombre = String(c.nombre || base.nombre).trim().slice(0, 80);
   c.temporada = String(c.temporada || '').trim().slice(0, 40);
   c.lema = String(c.lema || '').trim().slice(0, 120);
   return c;
+}
+
+export const MAX_LUGARES = 20;
+export const LUGAR_CONVENIR = 'convenir';
+
+/**
+ * Lista de lugares de juego: [{ id, nombre, detalle }]. Se descartan los inválidos y los repetidos.
+ * El id se deriva del nombre para que sea estable aunque se edite el detalle.
+ */
+export function normalizarLugares(lista) {
+  if (!Array.isArray(lista)) return [];
+  const vistos = new Set();
+  const salida = [];
+  for (const l of lista) {
+    if (!l || typeof l !== 'object') continue;
+    const nombre = String(l.nombre || '').trim().replace(/\s+/g, ' ').slice(0, 60);
+    if (nombre.length < 2) continue;
+    const id = String(l.id || '').trim() || `l_${slug(nombre)}`;
+    if (id === LUGAR_CONVENIR || vistos.has(id)) continue;
+    vistos.add(id);
+    salida.push({ id, nombre, detalle: String(l.detalle || '').trim().slice(0, 120) });
+    if (salida.length >= MAX_LUGARES) break;
+  }
+  return salida;
+}
+
+export function nombreLugar(config, lugarId) {
+  if (!lugarId || lugarId === LUGAR_CONVENIR) return 'A convenir';
+  const l = ((config && config.lugares) || []).find((x) => x.id === lugarId);
+  return l ? l.nombre : 'Lugar por definir';
 }
 
 const ALFABETO = '0123456789abcdefghijklmnopqrstuvwxyz';
@@ -170,6 +204,7 @@ export function prepararPartido(datos, config) {
     estado,
     nota: String(datos.nota || '').trim().slice(0, 200),
   };
+  if (datos.desafioId) partido.desafioId = String(datos.desafioId).slice(0, 40);
   if (!esFechaValida(partido.fecha)) errores.push('La fecha no es válida.');
   const v = validateMatch(partido);
   errores.push(...v.errores);

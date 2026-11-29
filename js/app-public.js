@@ -2,7 +2,7 @@
 
 import { $, $$, h, hace, fmtFechaHora } from './util.js';
 import { aplicarTema, montarBotonTema } from './theme.js';
-import { FIREBASE_CONFIGURADO, suscribirLiga, mensajeError, getAuthInstance } from './db.js';
+import { FIREBASE_CONFIGURADO, suscribirLiga, suscribirDesafiosActivos, mensajeError, getAuthInstance } from './db.js';
 import { renderTabla } from './ui/tabla.js';
 import { renderResultados } from './ui/resultados.js';
 import { renderCalendario } from './ui/calendario.js';
@@ -10,7 +10,9 @@ import { renderPlayoffs } from './ui/playoffs.js';
 import { renderJugadores } from './ui/jugadores.js';
 import { abrirEnvioResultado, montarMisEnvios } from './ui/enviar-resultado.js';
 import { abrirInscripcion, montarMiInscripcion } from './ui/inscripcion.js';
-import { pendientes, esFormatoConCalendario } from './core/fixtures.js';
+import { renderPorJugar } from './ui/por-jugar.js';
+import { abrirProponerPartido } from './ui/proponer-partido.js';
+import { pendientes, esFormatoConCalendario, crucesPendientesSinCalendario } from './core/fixtures.js';
 import { FORMATOS_LIGA, FORMATOS_PARTIDO } from './core/formats.js';
 import { toast } from './ui/components.js';
 
@@ -19,7 +21,10 @@ montarBotonTema($('[data-tema]'));
 
 let liga = null;
 let meta = null;
+let desafios = [];
+let uidActual = null;
 const estadoResultados = { filtro: '' };
+const estadoPorJugar = { filtro: 'todos' };
 const misEnvios = montarMisEnvios($('#mis-envios'), () => liga);
 const miInscripcion = montarMiInscripcion($('#mi-inscripcion'));
 
@@ -31,12 +36,17 @@ function pintarCabecera() {
   $('#lema').textContent = c.lema || '';
   $('#formato').textContent = `${FORMATOS_LIGA[c.formatoLiga]?.label || ''} · ${FORMATOS_PARTIDO[c.formatoPartido]?.label || ''}`;
   const jugados = (liga.partidos || []).length;
-  const faltan = esFormatoConCalendario(c.formatoLiga) ? pendientes(liga).length : null;
+  let faltan = null;
+  if (esFormatoConCalendario(c.formatoLiga)) {
+    faltan = modoAcuerdo() || !c.calendario
+      ? crucesPendientesSinCalendario(liga).reduce((n, x) => n + x.faltan, 0)
+      : pendientes(liga).length;
+  }
   const activos = (liga.jugadores || []).filter((j) => j.activo !== false).length;
   $('#stats').innerHTML = String(h`
     <div class="stat"><div class="stat__valor">${activos}</div><div class="stat__etiqueta">Jugadores</div></div>
     <div class="stat"><div class="stat__valor">${jugados}</div><div class="stat__etiqueta">Partidos</div></div>
-    ${faltan !== null ? h`<div class="stat"><div class="stat__valor">${faltan}</div><div class="stat__etiqueta">Pendientes</div></div>` : ''}
+    ${faltan !== null ? h`<div class="stat"><div class="stat__valor">${faltan}</div><div class="stat__etiqueta">Por jugar</div></div>` : ''}
   `);
   pintarActualizado();
 }
@@ -48,6 +58,19 @@ function pintarActualizado() {
   el.title = fmtFechaHora(meta.ultimaActualizacion);
 }
 setInterval(pintarActualizado, 60000);
+
+function modoAcuerdo() {
+  return Boolean(liga) && liga.config.modoPartidos === 'acuerdo';
+}
+
+function pintarPorJugar() {
+  if (!liga || !liga.config.configurada) return;
+  const activo = modoAcuerdo();
+  $('#por-jugar').hidden = !activo;
+  $('[href="#por-jugar"]').parentElement.hidden = !activo;
+  $$('[data-proponer-partido]').forEach((b) => { b.hidden = !activo; });
+  if (activo) renderPorJugar($('#por-jugar-lista'), liga, desafios, estadoPorJugar, { uid: uidActual });
+}
 
 function pintar() {
   if (!liga) return;
@@ -63,10 +86,12 @@ function pintar() {
   pintarCabecera();
   renderTabla($('#tabla'), liga);
   renderResultados($('#resultados'), liga, estadoResultados);
-  const conCalendario = esFormatoConCalendario(liga.config.formatoLiga);
+  // En el modo "a convenir" el calendario por jornadas no se muestra (se conserva en la configuración).
+  const conCalendario = esFormatoConCalendario(liga.config.formatoLiga) && !modoAcuerdo();
   $('#calendario').hidden = !conCalendario;
   $('[href="#calendario"]').parentElement.hidden = !conCalendario;
   if (conCalendario) renderCalendario($('#calendario-lista'), liga);
+  pintarPorJugar();
   renderPlayoffs($('#playoffs-llave'), $('#playoffs'), liga);
   $('[href="#playoffs"]').parentElement.hidden = $('#playoffs').hidden;
   renderJugadores($('#jugadores'), liga);
@@ -89,16 +114,22 @@ async function iniciar() {
   const params = new URLSearchParams(location.search);
   if (params.has('demo')) {
     if (params.get('tema')) { document.documentElement.setAttribute('data-theme', params.get('tema')); }
-    const { ligaDemo } = await import('./demo-data.js');
+    const { ligaDemo, desafiosDemo } = await import('./demo-data.js');
     liga = ligaDemo;
+    if (params.get('modo') === 'acuerdo') liga.config.modoPartidos = 'acuerdo';
+    desafios = desafiosDemo;
+    uidActual = 'anon1';
     meta = { ultimaActualizacion: ligaDemo.config.updatedAt };
     pintar();
     $$('[data-cargar-resultado]').forEach((b) => b.addEventListener('click', () => abrirEnvioResultado(liga)));
     $$('[data-inscribirme]').forEach((b) => b.addEventListener('click', () => abrirInscripcion(liga, { demo: true })));
+    $$('[data-proponer-partido]').forEach((b) => b.addEventListener('click', () => abrirProponerPartido(liga)));
     $('#reintentar').addEventListener('click', () => location.reload());
     montarNavegacion();
     if (params.get('abrir') === 'enviar') abrirEnvioResultado(liga);
     if (params.get('abrir') === 'inscribir') abrirInscripcion(liga, { demo: true });
+    if (params.get('abrir') === 'proponer') abrirProponerPartido(liga);
+    if (params.get('abrir') === 'resultado-desafio') abrirEnvioResultado(liga, { desafio: desafios.find((d) => d.estado === 'acordado') });
     return;
   }
   if (!FIREBASE_CONFIGURADO) {
@@ -119,9 +150,14 @@ async function iniciar() {
     $('#error').hidden = false;
     $('#error-texto').textContent = mensajeError(e);
   });
+  suscribirDesafiosActivos((lista) => { desafios = lista; pintarPorJugar(); }, (e) => toast(mensajeError(e), 'error'));
   $$('[data-cargar-resultado]').forEach((b) => b.addEventListener('click', () => {
     if (!liga || !liga.config.configurada) { toast('La liga aún no está configurada.', 'error'); return; }
     abrirEnvioResultado(liga);
+  }));
+  $$('[data-proponer-partido]').forEach((b) => b.addEventListener('click', () => {
+    if (!liga || !liga.config.configurada) { toast('La liga aún no está configurada.', 'error'); return; }
+    abrirProponerPartido(liga);
   }));
   $$('[data-inscribirme]').forEach((b) => b.addEventListener('click', () => {
     if (!liga) { toast('Espera un momento, la liga se está cargando.', 'error'); return; }
@@ -131,7 +167,11 @@ async function iniciar() {
   // Si este navegador ya envió propuestas o inscripciones, mostrar su estado.
   try {
     const auth = getAuthInstance();
-    auth.onAuthStateChanged((u) => { if (u) { misEnvios.conectar(u.uid); miInscripcion.conectar(u.uid); } });
+    auth.onAuthStateChanged((u) => {
+      uidActual = u ? u.uid : null;
+      if (u) { misEnvios.conectar(u.uid); miInscripcion.conectar(u.uid); }
+      pintarPorJugar();
+    });
   } catch { /* sin Firebase */ }
   montarNavegacion();
 }

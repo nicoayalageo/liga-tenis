@@ -34,6 +34,21 @@ export const FORMATOS_LIGA = {
   },
 };
 
+/**
+ * Cómo se organizan los partidos de la fase regular. Es independiente del formato de liga:
+ * el formato sigue mandando quién juega con quién y cuántas veces.
+ */
+export const MODOS_PARTIDOS = {
+  jornadas: {
+    label: 'Calendario por jornadas',
+    desc: 'El administrador genera jornadas con todos los cruces. Los partidos se juegan en cualquier orden.',
+  },
+  acuerdo: {
+    label: 'Partidos a convenir entre jugadores',
+    desc: 'Sin jornadas: cada jugador publica cuándo y dónde puede jugar, otro acepta y el partido queda acordado.',
+  },
+};
+
 export const FORMATOS_PARTIDO = {
   bo3: {
     label: 'Al mejor de 3 sets',
