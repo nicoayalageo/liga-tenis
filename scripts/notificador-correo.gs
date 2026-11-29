@@ -22,7 +22,8 @@ function revisarPendientes() {
   var inscripciones = pendientesSinAviso_('inscripciones', 'estado');
   var propuestas = pendientesSinAviso_('propuestas', 'estadoPropuesta');
   var desafiosAbiertos = pendientesSinAviso_('desafios', 'estado', 'abierto');
-  var desafiosAcordados = pendientesSinAviso_('desafios', 'estado', 'acordado');
+  // El acuerdo lleva su propia marca: el desafío ya quedó avisado cuando estaba abierto.
+  var desafiosAcordados = pendientesSinAviso_('desafios', 'estado', 'acordado', 'avisadoAcordado');
   if (desafiosAbiertos.length || desafiosAcordados.length) avisarDesafios_(desafiosAbiertos, desafiosAcordados);
   if (inscripciones.length === 0 && propuestas.length === 0) return;
 
@@ -92,7 +93,7 @@ function enviarA_(correo, asunto, cuerpo) {
  * - resumen a los administradores;
  * - en un desafío directo, al jugador desafiado;
  * - al acordarse, a los dos jugadores (desafiador y desafiado).
- * Marca cada documento como avisado.
+ * Marca cada documento como avisado (los acordados, con una marca aparte).
  */
 function avisarDesafios_(abiertos, acordados) {
   var jugadores = datosJugadores_();
@@ -150,7 +151,6 @@ function avisarDesafios_(abiertos, acordados) {
         '',
         'Partido acordado con ' + nombre(otro) + ': ' + cuandoDonde_(f, lugares) + '.',
         f.nota ? 'Nota: "' + f.nota + '"' : '',
-        correoJugador_(jugadores, correos, otro) ? 'Contacto de ' + nombre(otro) + ': ' + correoJugador_(jugadores, correos, otro) : '',
         '',
         'Cuando jueguen, carguen el resultado desde la tarjeta del partido en ' + URL_PUBLICA,
         'Si no pueden, cualquiera de los dos lo cancela desde la misma tarjeta.',
@@ -159,7 +159,8 @@ function avisarDesafios_(abiertos, acordados) {
     });
   });
 
-  abiertos.concat(acordados).forEach(function (d) { marcarAvisado_(d.nombre); });
+  abiertos.forEach(function (d) { marcarAvisado_(d.nombre); });
+  acordados.forEach(function (d) { marcarAvisado_(d.nombre, 'avisadoAcordado'); });
 }
 
 /** Correos guardados en "Mi perfil": { jugadorId: email }. La colección es privada; el script la lee como propietario. */
@@ -203,7 +204,7 @@ function cabeceras_() {
   return { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() };
 }
 
-function pendientesSinAviso_(coleccion, campoEstado, valorEstado) {
+function pendientesSinAviso_(coleccion, campoEstado, valorEstado, campoAviso) {
   var cuerpo = {
     structuredQuery: {
       from: [{ collectionId: coleccion }],
@@ -224,7 +225,7 @@ function pendientesSinAviso_(coleccion, campoEstado, valorEstado) {
   filas.forEach(function (fila) {
     if (!fila.document) return;
     var campos = aPlano_(fila.document.fields || {});
-    if (campos.avisado === true) return;
+    if (campos[campoAviso || 'avisado'] === true) return;
     salida.push({ nombre: fila.document.name, campos: campos });
   });
   return salida;
@@ -255,12 +256,15 @@ function correosAdmins_() {
   return correos.length ? correos : [CORREO_RESPALDO];
 }
 
-function marcarAvisado_(nombreDoc) {
-  UrlFetchApp.fetch('https://firestore.googleapis.com/v1/' + nombreDoc + '?updateMask.fieldPaths=avisado', {
+function marcarAvisado_(nombreDoc, campoAviso) {
+  var campo = campoAviso || 'avisado';
+  var campos = {};
+  campos[campo] = { booleanValue: true };
+  UrlFetchApp.fetch('https://firestore.googleapis.com/v1/' + nombreDoc + '?updateMask.fieldPaths=' + campo, {
     method: 'patch',
     contentType: 'application/json',
     headers: cabeceras_(),
-    payload: JSON.stringify({ fields: { avisado: { booleanValue: true } } }),
+    payload: JSON.stringify({ fields: campos }),
     muteHttpExceptions: true,
   });
 }

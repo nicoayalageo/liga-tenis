@@ -327,10 +327,6 @@ export async function eliminarPropuesta(propuesta) {
 
 // ---------- Partidos a convenir (desafíos) ----------
 
-/**
- * Guarda el PIN validado para este navegador. Las reglas rechazan la escritura si el PIN no coincide,
- * por lo que un `permission-denied` aquí significa PIN incorrecto.
- */
 /** Deja constancia de que este navegador conoce el PIN de la liga (paso previo a crear la clave personal). */
 export async function guardarAccesoPin(uid, pin) {
   const db = getDb();

@@ -65,7 +65,8 @@
 .aviso--error { background: var(--error-suave); color: var(--error); }
 .aviso--ok { background: var(--exito-suave); color: var(--exito); }
 .aviso--aviso { background: var(--aviso-suave); color: var(--aviso); }
-:root[data-theme="dark"] .aviso--info, :root:not([data-theme="light"]) .aviso--info { color: #9ED4B7; }
+:root[data-theme="dark"] .aviso--info { color: #9ED4B7; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .aviso--info { color: #9ED4B7; } }
 
 /* ---------- Tabla de posiciones ---------- */
 .tabla-envoltura { overflow-x: auto; border-radius: var(--radio); border: 1px solid var(--borde); background: var(--bg-elevado); box-shadow: var(--sombra-suave); }
@@ -108,8 +109,10 @@ table.tabla { width: 100%; border-collapse: separate; border-spacing: 0; font-va
 .corona--oro svg { fill: #E3B341; } .corona--plata svg { fill: #C5CAD3; } .corona--bronce svg { fill: #C47A3A; }
 .avatar--grande .corona { width: 28px; height: 20px; top: -14px; }
 .tabla .corona { top: -11px; }
-:root[data-theme="dark"] .avatar, :root:not([data-theme="light"]) .avatar { color: #F0B597; }
-:root[data-theme="dark"] .avatar--verde, :root:not([data-theme="light"]) .avatar--verde { color: #9ED4B7; }
+:root[data-theme="dark"] .avatar { color: #F0B597; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .avatar { color: #F0B597; } }
+:root[data-theme="dark"] .avatar--verde { color: #9ED4B7; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .avatar--verde { color: #9ED4B7; } }
 .nombre-celda { display: flex; flex-direction: column; line-height: 1.2; }
 .nombre-celda strong { font-weight: 700; }
 .nombre-celda small { color: var(--texto-suave); font-size: 0.8rem; }
@@ -118,7 +121,8 @@ table.tabla { width: 100%; border-collapse: separate; border-spacing: 0; font-va
 .forma span { width: 18px; height: 18px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 0.65rem; font-weight: 800; color: #fff; }
 .forma .g { background: var(--exito); }
 .forma .p { background: var(--borde-fuerte); color: var(--texto); }
-:root[data-theme="dark"] .forma .p, :root:not([data-theme="light"]) .forma .p { color: var(--texto-invertido); }
+:root[data-theme="dark"] .forma .p { color: var(--texto-invertido); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .forma .p { color: var(--texto-invertido); } }
 
 /* ---------- Resultados ---------- */
 .fecha-grupo { margin-bottom: 18px; }
