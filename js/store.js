@@ -5,7 +5,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js';
 import { getDb } from './db.js';
 import { codificar } from './core/firestore-codec.js';
-import { newId, normalizarConfig, LigaError, validarNombreJugador, validarInscripcion, prepararPartido, idJugador, idPartido, normalizarLugares } from './core/model.js';
+import { newId, normalizarConfig, LigaError, validarNombreJugador, validarInscripcion, prepararPartido, idJugador, idPartido, normalizarLugares, validarPerfil } from './core/model.js';
 import { canAddMatch, generarRoundRobin, generarPlayoffs, tieneDependientes, crucesPlayoffsAbiertos, pendientes } from './core/fixtures.js';
 import { validarDesafio, puedeAceptar, puedeCancelar } from './core/desafios.js';
 import { computeStandings } from './core/standings.js';
@@ -386,6 +386,22 @@ export async function cancelarDesafio(liga, desafio, quien, uid, motivo, actor =
     if (!['abierto', 'acordado'].includes(s.data().estado)) throw new LigaError('Este desafío ya fue resuelto.');
     tx.update(ref, { estado: 'cancelado', canceladoPor: quien, canceladoEn: serverTimestamp(), motivoCancel: motivoLimpio });
   });
+}
+
+/**
+ * Guarda la foto (pública) y el correo (privado) de un jugador desde "Mi perfil".
+ * Primero renueva accesosJugador con ese jugadorId, que es lo que las reglas comprueban.
+ */
+export async function guardarPerfil(uid, pin, jugadorId, datos) {
+  const db = getDb();
+  const v = validarPerfil(datos);
+  if (!v.ok) throw new LigaError(v.motivo);
+  await setDoc(doc(db, 'accesosJugador', uid), { pin: String(pin || '').trim(), jugadorId, creadoEn: serverTimestamp() });
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'perfiles', jugadorId), { foto: v.perfil.foto, actualizadoEn: serverTimestamp() });
+  batch.set(doc(db, 'contactos', jugadorId), { email: v.perfil.email, actualizadoEn: serverTimestamp() });
+  await batch.commit();
+  return v.perfil;
 }
 
 export async function guardarLugares(liga, lugares, actor) {

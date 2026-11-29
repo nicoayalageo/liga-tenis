@@ -54,7 +54,17 @@ export const ligaDemo = {
   jugadores,
   partidos,
   playoffs: null,
+  perfiles: {
+    [ids[4]]: { foto: fotoDemo('#C8562B', '#E0DF55') },
+    [ids[0]]: { foto: fotoDemo('#0E4D3A', '#9ED4B7') },
+  },
 };
+
+// Foto de ejemplo: un retrato esquemático en SVG (en la liga real son fotos JPEG reducidas).
+function fotoDemo(fondo, piel) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><rect width="96" height="96" fill="${fondo}"/><circle cx="48" cy="38" r="18" fill="${piel}"/><path d="M14 96c4-22 18-32 34-32s30 10 34 32z" fill="${piel}"/></svg>`;
+  return `data:image/svg+xml;base64,${btoa(svg)}`;
+}
 
 export const inscripcionesDemo = [
   { id: 'insc1', nombre: 'Hernán Lagos', contacto: '+56 9 8765 4321', mensaje: 'Puedo jugar sábados por la mañana', estado: 'pendiente', enviadoPorUid: 'anon3', creadoEn: new Date(Date.now() - 1800000) },
@@ -72,10 +82,10 @@ function enDias(n) {
 }
 
 export const desafiosDemo = [
-  { id: 'des1', tipo: 'abierto', creadorId: ids[4], creadoPorUid: 'anon5', rivalId: null, fecha: enDias(2), hora: '18:30', horaFlexible: true, lugarId: 'l_club-arcilla', nota: 'Llevo pelotas nuevas', estado: 'abierto', creadoEn: new Date(Date.now() - 3600000) },
+  { id: 'des1', tipo: 'abierto', creadorId: ids[4], creadoPorUid: 'anon5', rivalId: null, fecha: enDias(2), hora: '18:30', horaFlexible: true, lugarId: 'l_club-arcilla', canchaReservada: true, nota: 'Llevo pelotas nuevas', estado: 'abierto', creadoEn: new Date(Date.now() - 3600000) },
   { id: 'des2', tipo: 'directo', creadorId: ids[1], creadoPorUid: 'anon2', rivalId: ids[3], fecha: enDias(4), hora: '10:00', horaFlexible: false, lugarId: 'l_parque-municipal', nota: '', estado: 'abierto', creadoEn: new Date(Date.now() - 7200000) },
   { id: 'des3', tipo: 'abierto', creadorId: ids[2], creadoPorUid: 'anon3', rivalId: null, fecha: enDias(6), hora: '', horaFlexible: true, lugarId: 'convenir', nota: 'Cualquier tarde de esa semana', estado: 'abierto', creadoEn: new Date(Date.now() - 86400000) },
-  { id: 'des4', tipo: 'abierto', creadorId: ids[0], creadoPorUid: 'anon1', rivalId: null, fecha: enDias(1), hora: '20:00', horaFlexible: false, lugarId: 'l_club-arcilla', nota: '', estado: 'acordado', aceptadoPorId: ids[1], aceptadoPorUid: 'anon2', aceptadoEn: new Date(Date.now() - 1800000), creadoEn: new Date(Date.now() - 172800000) },
+  { id: 'des4', tipo: 'abierto', creadorId: ids[0], creadoPorUid: 'anon1', rivalId: null, fecha: enDias(1), hora: '20:00', horaFlexible: false, lugarId: 'l_club-arcilla', canchaReservada: true, nota: '', estado: 'acordado', aceptadoPorId: ids[1], aceptadoPorUid: 'anon2', aceptadoEn: new Date(Date.now() - 1800000), creadoEn: new Date(Date.now() - 172800000) },
   { id: 'des5', tipo: 'directo', creadorId: ids[4], creadoPorUid: 'anon5', rivalId: ids[5], fecha: enDias(-1), hora: '19:00', horaFlexible: false, lugarId: 'l_parque-municipal', nota: '', estado: 'acordado', aceptadoPorId: ids[5], aceptadoPorUid: 'anon6', aceptadoEn: new Date(Date.now() - 259200000), creadoEn: new Date(Date.now() - 345600000) },
   { id: 'des6', tipo: 'abierto', creadorId: ids[5], creadoPorUid: 'anon6', rivalId: null, fecha: enDias(-3), hora: '', horaFlexible: true, lugarId: 'convenir', nota: '', estado: 'abierto', creadoEn: new Date(Date.now() - 600000000) },
   { id: 'des7', tipo: 'abierto', creadorId: ids[1], creadoPorUid: 'anon2', rivalId: null, fecha: '2026-03-05', hora: '18:00', horaFlexible: false, lugarId: 'l_club-arcilla', nota: '', estado: 'jugado', aceptadoPorId: ids[2], aceptadoPorUid: 'anon3', partidoId: 'p_demo1', creadoEn: new Date('2026-03-01T10:00:00Z') },

@@ -4,7 +4,7 @@ import { $, $$, h } from './util.js';
 import { aplicarTema, montarBotonTema } from './theme.js';
 import {
   FIREBASE_CONFIGURADO, suscribirLiga, suscribirPropuestasPendientes, suscribirInscripcionesPendientes, suscribirHistorial,
-  suscribirAdmins, suscribirSolicitudes, suscribirAcceso, suscribirDesafiosAdmin, mensajeError,
+  suscribirAdmins, suscribirSolicitudes, suscribirAcceso, suscribirDesafiosAdmin, suscribirContactos, mensajeError,
 } from './db.js';
 import { observarSesion, cerrarSesion, reenviarVerificacion, recargarUsuario, intentarAltaPropietario, solicitarAdmin } from './auth.js';
 import { montarTabs, toast } from './ui/components.js';
@@ -27,6 +27,7 @@ const estado = {
   propuestas: [],
   inscripciones: [],
   desafios: [],
+  contactos: {},
   historial: [],
   admins: [],
   solicitudes: [],
@@ -53,6 +54,7 @@ function ctx() {
     propuestas: estado.propuestas,
     inscripciones: estado.inscripciones,
     desafios: estado.desafios,
+    contactos: estado.contactos,
     historial: estado.historial,
     admins: estado.admins,
     solicitudes: estado.solicitudes,
@@ -102,6 +104,7 @@ function conectarAdmin() {
     suscribirPropuestasPendientes((l) => { estado.propuestas = l; pintarPanel(); }, onErr),
     suscribirInscripcionesPendientes((l) => { estado.inscripciones = l; pintarPanel(); }, onErr),
     suscribirDesafiosAdmin((l) => { estado.desafios = l; pintarDesafiosBadge(); if (estado.tab === 'por-jugar') pintarPanel(); }, onErr),
+    suscribirContactos((c) => { estado.contactos = c; if (estado.tab === 'jugadores') pintarPanel(); }, onErr),
     suscribirHistorial((l) => { estado.historial = l; if (estado.tab === 'historial') pintarPanel(); }, onErr),
     suscribirAdmins((l) => { estado.admins = l; if (estado.tab === 'admins') pintarPanel(); }, onErr),
     suscribirSolicitudes((l) => { estado.solicitudes = l; pintarSolicitudesBadge(); if (estado.tab === 'admins') pintarPanel(); }, onErr),

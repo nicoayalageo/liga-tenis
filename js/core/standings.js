@@ -94,9 +94,15 @@ export const CORONAS = { 1: 'oro', 2: 'plata', 3: 'bronce' };
 export function coronas(liga, opciones = {}) {
   const mapa = new Map();
   const filas = (opciones.filas || computeStandings(liga)).filter((f) => f.activo && f.pj > 0);
+  // Se reenumera entre los activos (un retirado con puntos no lleva corona ni desplaza a los demás).
+  let rango = 0;
+  let posAnterior = null;
+  let vistos = 0;
   for (const f of filas) {
-    if (f.pos > 3) break;
-    mapa.set(f.jugador, CORONAS[f.pos]);
+    if (f.pos !== posAnterior) { rango = vistos + 1; posAnterior = f.pos; }
+    if (rango > 3) break;
+    mapa.set(f.jugador, CORONAS[rango]);
+    vistos += 1;
   }
   return mapa;
 }

@@ -41,10 +41,12 @@ Si la liga no se juega por fechas sino "cuando se pueda", en Configuración → 
 3. Otro jugador pulsa **Aceptar** (en un desafío directo, solo el rival elegido). El partido pasa a **Acordado** y ambos lo ven con botones para **Cargar resultado**, **Compartir** (WhatsApp) y **Cancelar**.
 4. Al cargar el resultado desde la tarjeta, el formulario viene prellenado y el envío queda pendiente como siempre. Cuando el administrador lo aprueba, el partido acordado pasa a **Jugado**.
 5. Cada jugador ve **Te falta jugar con…** con los rivales que le quedan según el formato, y puede desafiarlos desde ahí. El administrador ve todo en la pestaña **Por jugar** y puede cancelar o ingresar el resultado él mismo.
+6. Al proponer se puede marcar **Ya reservé la cancha**, para que los demás sepan qué horarios ya tienen cancha. Al aceptar, aparece la animación de **¡Match!** con las raquetas.
+7. En **Mi perfil** cada jugador sube su **foto** (se recorta y reduce en el navegador; la ven todos) y su **correo** (privado) para recibir los avisos: cuando lo desafían y cuando se acuerda un partido. Los tres primeros de la tabla llevan **corona de oro, plata y bronce** sobre la foto, y cambia sola cuando la tabla cambia.
 
 Activar este modo no borra nada: los partidos aprobados siguen contando igual y el calendario por jornadas, si existía, se conserva oculto por si se vuelve al modo anterior. Los desafíos abiertos cuya fecha pasó se muestran como vencidos y no bloquean nada.
 
-Colecciones nuevas: `desafios` (lectura pública, sin PIN) y `accesosJugador/{uid}` (el PIN validado por cada navegador; si el administrador cambia el PIN, esos accesos dejan de servir). Tras actualizar hay que desplegar reglas e índices con `npm run rules`.
+Colecciones nuevas: `desafios` (lectura pública, sin PIN), `accesosJugador/{uid}` (el PIN validado por cada navegador; si el administrador cambia el PIN, esos accesos dejan de servir), `perfiles/{jugadorId}` (foto, pública) y `contactos/{jugadorId}` (correo, solo administradores). Tras actualizar hay que desplegar reglas e índices con `npm run rules`.
 
 ## Desarrollo
 
@@ -77,7 +79,7 @@ El sitio no tiene servidor, así que los avisos se envían desde Google Apps Scr
 
 Si cambia el PIN o se agregan administradores no hay que tocar el script. Para dejar de recibir avisos, borrar el disparador en **Activadores**.
 
-El mismo script avisa de los **partidos a convenir**: a los administradores cuando alguien propone un partido o se acuerda uno, y al jugador que propuso cuando le aceptan, siempre que su contacto (el que dio al inscribirse) sea un correo.
+El mismo script avisa de los **partidos a convenir**: a los administradores cuando alguien propone un partido o se acuerda uno; al jugador desafiado cuando le llega un desafío directo; y a los dos jugadores cuando el partido queda acordado. Usa el correo que cada jugador guardó en **Mi perfil** o, si no, el contacto de su inscripción cuando es un correo.
 
 ## Licencia
 

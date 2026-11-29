@@ -48,7 +48,7 @@ function docsDe(snap) {
  */
 export function suscribirLiga(callback, onError = () => {}) {
   const { db } = firebase();
-  const estado = { config: null, jugadores: null, partidos: null, playoffs: null };
+  const estado = { config: null, jugadores: null, partidos: null, playoffs: null, perfiles: null };
   const listo = () => Object.values(estado).every((v) => v !== null);
   let ultimaActualizacion = null;
   const emitir = (snapMeta) => {
@@ -58,6 +58,7 @@ export function suscribirLiga(callback, onError = () => {}) {
       jugadores: estado.jugadores,
       partidos: estado.partidos,
       playoffs: estado.playoffs.datos,
+      perfiles: estado.perfiles,
     };
     callback(liga, { desdeCache: Boolean(snapMeta && snapMeta.fromCache), ultimaActualizacion });
   };
@@ -79,8 +80,30 @@ export function suscribirLiga(callback, onError = () => {}) {
       estado.playoffs = { datos: s.exists() ? desdeFirestore(s.data()) : null };
       emitir(s.metadata);
     }, onError),
+    // Fotos de perfil: { jugadorId: { foto } }. Si falla la lectura, la liga se muestra igual sin fotos.
+    onSnapshot(collection(db, 'perfiles'), (s) => {
+      estado.perfiles = Object.fromEntries(s.docs.map((d) => [d.id, d.data()]));
+      emitir(s.metadata);
+    }, () => { if (estado.perfiles === null) { estado.perfiles = {}; emitir(null); } }),
   ];
   return () => subs.forEach((u) => u());
+}
+
+/** Correos de los jugadores (solo administradores): { jugadorId: { email } }. */
+export function suscribirContactos(callback, onError = () => {}) {
+  const { db } = firebase();
+  return onSnapshot(collection(db, 'contactos'), (s) => callback(Object.fromEntries(s.docs.map((d) => [d.id, d.data()]))), onError);
+}
+
+/** Correo guardado por un jugador, o null (solo lo puede leer él mismo o un administrador). */
+export async function leerContacto(jugadorId) {
+  const { db } = firebase();
+  try {
+    const s = await getDoc(doc(db, 'contactos', jugadorId));
+    return s.exists() ? s.data() : null;
+  } catch {
+    return null;
+  }
 }
 
 export function suscribirPropuestasPendientes(callback, onError = () => {}) {

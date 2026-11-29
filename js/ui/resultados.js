@@ -1,8 +1,9 @@
 // Lista de resultados agrupados por fecha, con filtro por jugador.
 
-import { h, raw, $$, fmtFecha, fmtMes, nombreJugador, iniciales } from '../util.js';
+import { h, raw, $$, fmtFecha, fmtMes, nombreJugador } from '../util.js';
 import { ordenarPartidos } from '../core/stats.js';
 import { marcadorHtml } from './components.js';
+import { avatarHtml } from './avatar.js';
 
 export function tarjetaPartido(liga, m, opciones = {}) {
   const n1 = nombreJugador(liga, m.jugador1);
@@ -11,9 +12,9 @@ export function tarjetaPartido(liga, m, opciones = {}) {
   const g2 = m.ganador === m.jugador2;
   return h`
     <article class="partido ${opciones.clase || ''}" data-id="${m.id}">
-      <div class="partido__jugador ${g1 ? 'gano' : ''}"><span class="avatar">${iniciales(n1)}</span><span class="nombre">${n1}</span></div>
+      <div class="partido__jugador ${g1 ? 'gano' : ''}">${avatarHtml(liga, m.jugador1, { nombre: n1 })}<span class="nombre">${n1}</span></div>
       ${marcadorHtml(m)}
-      <div class="partido__jugador ${g2 ? 'gano' : ''}"><span class="avatar avatar--verde">${iniciales(n2)}</span><span class="nombre">${n2}</span></div>
+      <div class="partido__jugador ${g2 ? 'gano' : ''}">${avatarHtml(liga, m.jugador2, { clase: 'avatar--verde', nombre: n2 })}<span class="nombre">${n2}</span></div>
       <div></div>
       <div class="partido__pie">
         <span>${m.fase === 'playoffs' ? h`<span class="chip chip--ocre">Playoffs</span> ` : ''}${fmtFecha(m.fecha)}${m.nota ? h` · ${m.nota}` : ''}</span>

@@ -1,8 +1,9 @@
 // Tarjetas de jugadores.
 
-import { h, fmtPct, iniciales, nombreJugador } from '../util.js';
+import { h, fmtPct, nombreJugador } from '../util.js';
 import { computeStandings } from '../core/standings.js';
 import { pendientes, rivalesPendientes } from '../core/fixtures.js';
+import { avatarHtml } from './avatar.js';
 
 export function renderJugadores(contenedor, liga) {
   const filas = computeStandings(liga);
@@ -22,7 +23,7 @@ export function renderJugadores(contenedor, liga) {
       ${filas.map((f, i) => h`
         <article class="tarjeta jugador-card ${f.activo ? '' : 'retirado'}">
           <div class="jugador-card__cab">
-            <span class="avatar avatar--grande ${i % 2 ? 'avatar--verde' : ''}">${iniciales(f.nombre)}</span>
+            ${avatarHtml(liga, f.jugador, { clase: `avatar--grande ${i % 2 ? 'avatar--verde' : ''}`, nombre: f.nombre })}
             <div class="nombre-celda"><strong>${f.nombre}</strong><small>${f.activo ? h`${f.pg}–${f.pp} en partidos` : 'Retirado'}</small></div>
             <span class="jugador-card__pos" title="Posición">${f.pos}º</span>
           </div>

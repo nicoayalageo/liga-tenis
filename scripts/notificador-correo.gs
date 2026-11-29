@@ -70,16 +70,33 @@ function pareceCorreo_(s) {
 
 function cuandoDonde_(f, lugares) {
   var lugar = !f.lugarId || f.lugarId === 'convenir' ? 'a convenir' : (lugares[f.lugarId] || 'lugar por definir');
+  if (f.canchaReservada) lugar += ' (cancha reservada)';
   var hora = f.hora ? ' ' + f.hora + (f.horaFlexible ? ' (aprox.)' : '') : ', hora a convenir';
   return (f.fecha || '') + hora + ' · ' + lugar;
 }
 
+/** Correo de un jugador: el que guardó en "Mi perfil" o, si no, su contacto de inscripción cuando es un correo. */
+function correoJugador_(jugadores, correos, id) {
+  if (correos[id]) return correos[id];
+  var j = jugadores[id];
+  return j && pareceCorreo_(j.contacto) ? j.contacto.trim() : null;
+}
+
+function enviarA_(correo, asunto, cuerpo) {
+  if (!correo) return;
+  try { MailApp.sendEmail({ to: correo, subject: asunto, body: cuerpo }); } catch (e) { Logger.log('No se pudo enviar a ' + correo + ': ' + e); }
+}
+
 /**
- * Avisa de los desafíos nuevos (a los administradores) y de los acordados (al jugador que propuso,
- * si su contacto es un correo, y a los administradores). Marca cada documento como avisado.
+ * Avisa de los desafíos nuevos y acordados:
+ * - resumen a los administradores;
+ * - en un desafío directo, al jugador desafiado;
+ * - al acordarse, a los dos jugadores (desafiador y desafiado).
+ * Marca cada documento como avisado.
  */
 function avisarDesafios_(abiertos, acordados) {
   var jugadores = datosJugadores_();
+  var correos = correosJugadores_();
   var lugares = lugaresLiga_();
   var nombre = function (id) { return (jugadores[id] && jugadores[id].nombre) || id || '—'; };
   var admins = correosAdmins_();
@@ -104,25 +121,58 @@ function avisarDesafios_(abiertos, acordados) {
     lineas.push('');
   }
   lineas.push('Ver todos en: ' + URL_PUBLICA);
-  MailApp.sendEmail({ to: admins.join(','), subject: ASUNTO_DESAFIOS, body: lineas.join('\n') });
+  enviarA_(admins.join(','), ASUNTO_DESAFIOS, lineas.join('\n'));
 
-  // Aviso personal a quien propuso, cuando su contacto es un correo.
+  // Desafío directo: aviso al jugador desafiado.
+  abiertos.forEach(function (d) {
+    var f = d.campos;
+    if (f.tipo !== 'directo' || !f.rivalId) return;
+    var cuerpo = [
+      'Hola ' + nombre(f.rivalId) + ',',
+      '',
+      nombre(f.creadorId) + ' te desafió a jugar: ' + cuandoDonde_(f, lugares) + '.',
+      f.nota ? 'Dice: "' + f.nota + '"' : '',
+      '',
+      'Acepta (o propón otro horario) en ' + URL_PUBLICA,
+    ].join('\n');
+    enviarA_(correoJugador_(jugadores, correos, f.rivalId), 'Liga de tenis: ' + nombre(f.creadorId) + ' te desafió', cuerpo);
+  });
+
+  // Partido acordado: aviso a los dos jugadores.
   acordados.forEach(function (d) {
     var f = d.campos;
-    var creador = jugadores[f.creadorId];
-    if (!creador || !pareceCorreo_(creador.contacto)) return;
-    var cuerpo = [
-      'Hola ' + creador.nombre + ',',
-      '',
-      nombre(f.aceptadoPorId) + ' aceptó tu partido: ' + cuandoDonde_(f, lugares) + '.',
-      (jugadores[f.aceptadoPorId] && jugadores[f.aceptadoPorId].contacto) ? 'Contacto: ' + jugadores[f.aceptadoPorId].contacto : '',
-      '',
-      'Cuando jueguen, carguen el resultado desde la tarjeta del partido en ' + URL_PUBLICA,
-    ].join('\n');
-    MailApp.sendEmail({ to: creador.contacto.trim(), subject: 'Liga de tenis: ' + nombre(f.aceptadoPorId) + ' aceptó tu partido', body: cuerpo });
+    var pares = [[f.creadorId, f.aceptadoPorId, ' aceptó tu partido'], [f.aceptadoPorId, f.creadorId, ': partido confirmado']];
+    pares.forEach(function (par) {
+      var yo = par[0];
+      var otro = par[1];
+      var cuerpo = [
+        'Hola ' + nombre(yo) + ',',
+        '',
+        'Partido acordado con ' + nombre(otro) + ': ' + cuandoDonde_(f, lugares) + '.',
+        f.nota ? 'Nota: "' + f.nota + '"' : '',
+        correoJugador_(jugadores, correos, otro) ? 'Contacto de ' + nombre(otro) + ': ' + correoJugador_(jugadores, correos, otro) : '',
+        '',
+        'Cuando jueguen, carguen el resultado desde la tarjeta del partido en ' + URL_PUBLICA,
+        'Si no pueden, cualquiera de los dos lo cancela desde la misma tarjeta.',
+      ].join('\n');
+      enviarA_(correoJugador_(jugadores, correos, yo), 'Liga de tenis: ' + nombre(otro) + par[2], cuerpo);
+    });
   });
 
   abiertos.concat(acordados).forEach(function (d) { marcarAvisado_(d.nombre); });
+}
+
+/** Correos guardados en "Mi perfil": { jugadorId: email }. La colección es privada; el script la lee como propietario. */
+function correosJugadores_() {
+  var resp = UrlFetchApp.fetch(BASE + '/contactos?pageSize=300', { headers: cabeceras_(), muteHttpExceptions: true });
+  var mapa = {};
+  if (resp.getResponseCode() !== 200) return mapa;
+  var datos = JSON.parse(resp.getContentText());
+  (datos.documents || []).forEach(function (d) {
+    var email = aPlano_(d.fields || {}).email;
+    if (pareceCorreo_(email)) mapa[d.name.split('/').pop()] = email.trim();
+  });
+  return mapa;
 }
 
 function datosJugadores_() {

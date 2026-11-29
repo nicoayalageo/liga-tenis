@@ -46,6 +46,12 @@ export function olvidarAcceso() {
   cache = null;
 }
 
+/** Actualiza en memoria el jugador asociado al acceso (tras reescribir accesosJugador). */
+export function fijarJugadorAcceso(jugadorId) {
+  if (cache) cache = { ...cache, jugadorId };
+  recordarQuienSoy(jugadorId);
+}
+
 /**
  * Ejecuta una escritura de jugador: valida el PIN si se ingresó uno, usa el guardado si no,
  * y traduce un rechazo de las reglas a un mensaje claro.
@@ -56,7 +62,7 @@ export async function conAccesoJugador({ pin, jugadorId }, accion) {
   if (!acceso) throw new LigaError('Ingresa el PIN de la liga.');
   if (jugadorId) recordarQuienSoy(jugadorId);
   try {
-    return await accion(acceso.uid);
+    return await accion(acceso.uid, acceso);
   } catch (e) {
     if (e && e.code === 'permission-denied') {
       olvidarAcceso();

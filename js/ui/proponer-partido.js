@@ -65,6 +65,7 @@ export async function abrirProponerPartido(liga, opciones = {}) {
           <option value="${LUGAR_CONVENIR}" ${lugares.length ? '' : 'selected'}>A convenir</option>
         </select>
         ${lugares.length ? '' : h`<span class="ayuda">El administrador aún no cargó lugares de juego.</span>`}
+        <label data-bloque-reservada style="font-weight:400;font-size:0.9rem;margin-top:4px"><input type="checkbox" id="pp-reservada"> Ya reservé la cancha</label>
       </div>
       <div class="campo">
         <label for="pp-nota">Nota (opcional)</label>
@@ -133,10 +134,15 @@ export async function abrirProponerPartido(liga, opciones = {}) {
       hora: $('#pp-hora', dlg).value,
       horaFlexible: $('#pp-flex', dlg).checked,
       lugarId: $('#pp-lugar', dlg).value,
+      canchaReservada: $('#pp-reservada', dlg).checked,
       nota: $('#pp-nota', dlg).value,
     };
   }
 
+  const selLugar = $('#pp-lugar', dlg);
+  const actualizarReservada = () => { $('[data-bloque-reservada]', dlg).hidden = selLugar.value === LUGAR_CONVENIR; };
+  selLugar.addEventListener('change', actualizarReservada);
+  actualizarReservada();
   selSoy.addEventListener('change', actualizarRivales);
   $$('input[name="pp-tipo"]', dlg).forEach((r) => r.addEventListener('change', actualizarTipo));
   actualizarRivales();

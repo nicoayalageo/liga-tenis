@@ -41,7 +41,7 @@ export function rivalesElegibles(liga, jugadorId) {
 
 /**
  * Normaliza y valida los datos del formulario de desafío.
- * datos: { tipo, creadorId, rivalId, fecha, hora, horaFlexible, lugarId, nota }
+ * datos: { tipo, creadorId, rivalId, fecha, hora, horaFlexible, lugarId, canchaReservada, nota }
  * Devuelve { ok, motivo, desafio } con el desafío listo para guardarse (sin id, estado ni auditoría).
  */
 export function validarDesafio(datos, liga, hoy = hoyLocal()) {
@@ -90,6 +90,7 @@ export function validarDesafio(datos, liga, hoy = hoyLocal()) {
       hora,
       horaFlexible: hora ? Boolean(d.horaFlexible) : true,
       lugarId,
+      canchaReservada: lugarId !== LUGAR_CONVENIR && Boolean(d.canchaReservada),
       nota,
     },
   };
@@ -151,7 +152,7 @@ export function describirCuando(d) {
 /** Texto listo para compartir por WhatsApp u otro mensajero. */
 export function textoCompartir(d, liga) {
   const config = (liga && liga.config) || {};
-  const lugar = nombreLugar(config, d.lugarId);
+  const lugar = nombreLugar(config, d.lugarId) + (d.canchaReservada ? ' (cancha reservada)' : '');
   const nombreLiga = config.nombre || 'Liga de tenis';
   if (d.estado === 'acordado') {
     return `🎾 ${nombreLiga}: partido acordado. ${nombre(liga, d.creadorId)} vs ${nombre(liga, d.aceptadoPorId)} · ${describirCuando(d)} · ${lugar}.${d.nota ? ` ${d.nota}` : ''}`;

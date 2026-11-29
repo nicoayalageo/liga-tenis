@@ -1,8 +1,9 @@
 // Tabla de posiciones.
 
-import { h, raw, fmtPct, iniciales } from '../util.js';
+import { h, raw, fmtPct } from '../util.js';
 import { computeStandings } from '../core/standings.js';
 import { CRITERIOS_DESEMPATE } from '../core/formats.js';
+import { avatarHtml } from './avatar.js';
 
 export function renderTabla(contenedor, liga) {
   const filas = computeStandings(liga);
@@ -38,7 +39,7 @@ export function renderTabla(contenedor, liga) {
               <td class="col-pos">${f.pos}${f.empatado ? h`<span class="empate" title="Posición compartida">=</span>` : ''}</td>
               <td class="col-jugador">
                 <div class="jugador-celda">
-                  <span class="avatar ${i % 2 ? 'avatar--verde' : ''}">${iniciales(f.nombre)}</span>
+                  ${avatarHtml(liga, f.jugador, { clase: i % 2 ? 'avatar--verde' : '', nombre: f.nombre })}
                   <span class="nombre-celda">
                     <strong>${f.nombre}</strong>
                     ${!f.activo ? h`<small>Retirado</small>` : (f.desempatadoPor && f.desempatadoPor !== 'alfabetico' ? h`<small>Desempate: ${CRITERIOS_DESEMPATE[f.desempatadoPor]?.label || f.desempatadoPor}</small>` : '')}

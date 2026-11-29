@@ -31,7 +31,7 @@ const base = { tipo: 'abierto', creadorId: 'a', fecha: '2026-12-06', hora: '18:0
 test('validarDesafio normaliza un desafío abierto', () => {
   const v = validarDesafio(base, liga(), HOY);
   assert.equal(v.ok, true, v.motivo);
-  assert.deepEqual(v.desafio, { tipo: 'abierto', creadorId: 'a', rivalId: null, fecha: '2026-12-06', hora: '18:00', horaFlexible: false, lugarId: 'l_club-arcilla', nota: 'Llevo pelotas' });
+  assert.deepEqual(v.desafio, { tipo: 'abierto', creadorId: 'a', rivalId: null, fecha: '2026-12-06', hora: '18:00', horaFlexible: false, lugarId: 'l_club-arcilla', canchaReservada: false, nota: 'Llevo pelotas' });
 });
 
 test('validarDesafio: sin hora queda flexible y "a convenir" es un lugar válido', () => {

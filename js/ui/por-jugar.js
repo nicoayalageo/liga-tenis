@@ -1,7 +1,10 @@
 // Sección pública "Partidos por jugar": desafíos abiertos, partidos acordados y rivales pendientes.
 
-import { h, raw, $, $$, nombreJugador, iniciales, escapeHtml } from '../util.js';
+import { h, raw, $, $$, nombreJugador, escapeHtml } from '../util.js';
 import { abrirDialogo, pedirTexto, toast } from './components.js';
+import { avatarHtml } from './avatar.js';
+import { mostrarMatch } from './animacion-match.js';
+import { abrirMiPerfil } from './mi-perfil.js';
 import { mensajeError } from '../db.js';
 import { aceptarDesafio, cancelarDesafio } from '../store.js';
 import { nombreLugar, hoyLocal } from '../core/model.js';
@@ -15,9 +18,11 @@ function enlaceWhatsApp(texto) {
   return `https://wa.me/?text=${encodeURIComponent(texto)}`;
 }
 
+const ICONO_RAQUETA = '<svg class="icono-raqueta" viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 2a6.5 6.5 0 0 0-5.9 9.2l-7 7a1.6 1.6 0 1 0 2.3 2.3l7-7A6.5 6.5 0 1 0 15.5 2zm0 2.2a4.3 4.3 0 1 1 0 8.6 4.3 4.3 0 0 1 0-8.6z"/></svg>';
+
 function lugarHtml(liga, d) {
   const l = (liga.config.lugares || []).find((x) => x.id === d.lugarId);
-  return h`<span class="desafio__lugar" title="${l && l.detalle ? l.detalle : ''}">📍 ${nombreLugar(liga.config, d.lugarId)}${l && l.detalle ? h` <small>· ${l.detalle}</small>` : ''}</span>`;
+  return h`<span class="desafio__lugar" title="${l && l.detalle ? l.detalle : ''}">📍 ${nombreLugar(liga.config, d.lugarId)}${l && l.detalle ? h` <small>· ${l.detalle}</small>` : ''}${d.canchaReservada ? h` <span class="chip chip--exito" title="Quien propuso ya reservó la cancha">Cancha reservada</span>` : ''}</span>`;
 }
 
 function cuandoHtml(d) {
@@ -48,7 +53,10 @@ export function renderPorJugar(contenedor, liga, desafios, estado = {}, ctx = {}
         <button type="button" class="chip chip--boton ${filtro === 'todos' ? 'activo' : ''}" data-filtro="todos">Todos</button>
         <button type="button" class="chip chip--boton ${filtro === 'mios' ? 'activo' : ''}" data-filtro="mios" ${yo ? '' : raw('disabled title="Aún no sabemos quién eres: carga un resultado o propón un partido"')}>Mis partidos${yo ? h` · ${nombreJugador(liga, yo)}` : ''}</button>
       </div>
-      <button type="button" class="btn btn--sm" data-proponer>+ Proponer partido</button>
+      <span class="acciones">
+        <button type="button" class="btn btn--sec btn--sm" data-perfil title="Foto y correo para avisos">Mi perfil</button>
+        <button type="button" class="btn btn--sm" data-proponer>+ Proponer partido</button>
+      </span>
     </div>
 
     ${faltan.length ? h`
@@ -69,7 +77,7 @@ export function renderPorJugar(contenedor, liga, desafios, estado = {}, ctx = {}
             ${cuandoHtml(d)}
             <div class="desafio__cuerpo">
               <div class="desafio__quien">
-                <span class="avatar">${iniciales(nombreJugador(liga, d.creadorId))}</span>
+                ${avatarHtml(liga, d.creadorId)}
                 <span>${directo
                   ? h`<strong>${nombreJugador(liga, d.creadorId)}</strong> desafía a <strong>${nombreJugador(liga, d.rivalId)}</strong>${paraMi ? h` <span class="chip chip--arcilla">¡Es para ti!</span>` : ''}`
                   : h`<strong>${nombreJugador(liga, d.creadorId)}</strong> busca rival`}</span>
@@ -79,7 +87,7 @@ export function renderPorJugar(contenedor, liga, desafios, estado = {}, ctx = {}
               <div class="desafio__detalle texto-suave">${describirCuando(d)}</div>
             </div>
             <div class="desafio__acciones">
-              ${puedeCancelar(d, uid) ? h`<button type="button" class="btn btn--peligro btn--sm" data-cancelar="creador">Cancelar</button>` : h`<button type="button" class="btn btn--verde btn--sm" data-aceptar ${puedo.ok ? '' : raw(`disabled title="${escapeHtml(puedo.motivo)}"`)}>Aceptar</button>`}
+              ${puedeCancelar(d, uid) ? h`<button type="button" class="btn btn--peligro btn--sm" data-cancelar="creador">Cancelar</button>` : h`<button type="button" class="btn btn--verde btn--sm" data-aceptar ${puedo.ok ? '' : raw(`disabled title="${escapeHtml(puedo.motivo)}"`)}>${raw(ICONO_RAQUETA)}Aceptar</button>`}
               <a class="btn btn--fantasma btn--sm" href="${enlaceWhatsApp(textoCompartir(d, liga))}" target="_blank" rel="noopener" title="Compartir por WhatsApp">Compartir</a>
             </div>
           </article>`;
@@ -97,9 +105,9 @@ export function renderPorJugar(contenedor, liga, desafios, estado = {}, ctx = {}
             ${cuandoHtml(d)}
             <div class="desafio__cuerpo">
               <div class="desafio__quien desafio__vs">
-                <span class="avatar">${iniciales(nombreJugador(liga, d.creadorId))}</span><strong>${nombreJugador(liga, d.creadorId)}</strong>
+                ${avatarHtml(liga, d.creadorId)}<strong>${nombreJugador(liga, d.creadorId)}</strong>
                 <span class="texto-suave">vs</span>
-                <span class="avatar avatar--verde">${iniciales(nombreJugador(liga, d.aceptadoPorId))}</span><strong>${nombreJugador(liga, d.aceptadoPorId)}</strong>
+                ${avatarHtml(liga, d.aceptadoPorId, { clase: 'avatar--verde' })}<strong>${nombreJugador(liga, d.aceptadoPorId)}</strong>
               </div>
               ${lugarHtml(liga, d)}
               ${d.nota ? h`<div class="desafio__nota">“${d.nota}”</div>` : ''}
@@ -120,6 +128,7 @@ export function renderPorJugar(contenedor, liga, desafios, estado = {}, ctx = {}
     renderPorJugar(contenedor, liga, desafios, estado, ctx);
   }));
   $('[data-proponer]', contenedor).addEventListener('click', () => abrirProponerPartido(liga));
+  $('[data-perfil]', contenedor).addEventListener('click', () => abrirMiPerfil(liga));
   $$('[data-desafiar]', contenedor).forEach((b) => b.addEventListener('click', () => abrirProponerPartido(liga, { rivalId: b.dataset.desafiar })));
 
   $$('[data-id]', contenedor).forEach((card) => {
@@ -171,7 +180,7 @@ async function abrirAceptar(liga, d) {
     botones: [
       { texto: 'Volver', clase: 'btn--sec' },
       {
-        texto: 'Aceptar desafío',
+        texto: raw(`${ICONO_RAQUETA}¡Acepto!`),
         clase: 'btn--verde',
         accion: async (dl) => {
           const err = $('[data-error]', dl);
@@ -183,7 +192,9 @@ async function abrirAceptar(liga, d) {
           if (!pin && !(acceso && acceso.pin)) { err.textContent = 'Ingresa el PIN de la liga.'; err.hidden = false; return false; }
           try {
             await conAccesoJugador({ pin, jugadorId }, (uid) => aceptarDesafio(liga, d, jugadorId, uid));
-            toast('¡Partido acordado! Avísale a tu rival y carguen el resultado cuando jueguen.', 'ok', 5000);
+            mostrarMatch({ liga, jugador1: d.creadorId, jugador2: jugadorId }).then(() => {
+              toast('¡Partido acordado! Carguen el resultado desde la tarjeta cuando jueguen.', 'ok', 5000);
+            });
             return true;
           } catch (e) {
             err.textContent = mensajeError(e);
