@@ -20,50 +20,79 @@ function esSafariIOS() {
   return esIOS() && /safari/i.test(ua) && !/crios|fxios|edgios|fban|fbav|instagram|whatsapp|line\//i.test(ua);
 }
 
-function disponible() {
-  return !yaInstalada() && (Boolean(promptAndroid) || esIOS());
-}
-
 function pintar() {
-  const ver = disponible();
-  $$('[data-instalar]').forEach((b) => { b.hidden = !ver; });
+  const instalada = yaInstalada();
+  $$('[data-instalar-bloque]').forEach((b) => { b.hidden = instalada; });
   const barra = document.querySelector('[data-instalar-barra]');
-  if (barra) barra.hidden = !ver || leerLocal('instalar-oculto', false) === true;
+  if (barra) barra.hidden = instalada || leerLocal('instalar-oculto', false) === true;
 }
 
-function instruccionesIOS() {
-  abrirDialogo({
-    titulo: 'Instalar en iPhone',
-    ancho: 'min(440px, calc(100vw - 32px))',
-    cuerpo: String(esSafariIOS() ? h`
-      <ol class="pasos">
-        <li>Toca el botón <strong>Compartir</strong> de Safari (el cuadrado con la flecha hacia arriba).</li>
-        <li>Baja y elige <strong>Agregar a pantalla de inicio</strong>.</li>
-        <li>Toca <strong>Agregar</strong>. La liga queda como una app más en tu teléfono.</li>
-      </ol>
-      <p class="texto-suave" style="font-size:0.9rem">La primera vez que abras la app tendrás que entrar con tu clave personal.</p>` : h`
-      <p style="margin-bottom:10px">En iPhone la instalación se hace desde <strong>Safari</strong>.</p>
-      <ol class="pasos">
-        <li>Abre esta misma página en Safari (si estás en WhatsApp u otra app: menú <strong>···</strong> → <strong>Abrir en Safari</strong>).</li>
-        <li>Toca <strong>Compartir</strong> y luego <strong>Agregar a pantalla de inicio</strong>.</li>
-      </ol>`),
-    botones: [{ texto: 'Entendido', clase: '' }],
+const PASOS = {
+  android: () => h`
+    ${promptAndroid ? h`
+      <p style="margin-bottom:12px">Tu teléfono permite instalarla con un toque:</p>
+      <p style="margin-bottom:16px"><button type="button" class="btn" data-instalar-ahora>Instalar ahora</button></p>
+      <p class="texto-suave" style="font-size:0.9rem;margin-bottom:8px">Si no aparece la ventana de instalación, hazlo a mano:</p>` : ''}
+    <ol class="pasos">
+      <li>Abre esta página en <strong>Chrome</strong>. Si la abriste desde WhatsApp u otra app: menú <strong>⋮</strong> → <strong>Abrir en Chrome</strong>.</li>
+      <li>Toca el menú <strong>⋮</strong> (arriba a la derecha).</li>
+      <li>Elige <strong>Instalar aplicación</strong> o <strong>Agregar a la pantalla principal</strong> y confirma.</li>
+    </ol>`,
+  iphone: () => h`
+    <ol class="pasos">
+      <li>Abre esta página en <strong>Safari</strong>. Si la abriste desde WhatsApp u otra app: menú <strong>···</strong> → <strong>Abrir en Safari</strong>.</li>
+      <li>Toca <strong>Compartir</strong> (el cuadrado con la flecha hacia arriba, abajo en la pantalla).</li>
+      <li>Baja y elige <strong>Agregar a pantalla de inicio</strong>.</li>
+      <li>Toca <strong>Agregar</strong>.</li>
+    </ol>
+    ${esIOS() && !esSafariIOS() ? h`<p class="aviso aviso--aviso" style="margin-bottom:12px">Ahora no estás en Safari: abre primero la página ahí.</p>` : ''}`,
+};
+
+/** Abre la guía de instalación en la pestaña del sistema pedido ('android' o 'iphone'). */
+function abrirGuia(sistema) {
+  let actual = sistema === 'iphone' || sistema === 'android' ? sistema : (esIOS() ? 'iphone' : 'android');
+  const dlg = abrirDialogo({
+    titulo: 'Instalar la app',
+    ancho: 'min(460px, calc(100vw - 32px))',
+    cuerpo: String(h`
+      <div class="segmentos" style="margin-bottom:16px" role="group" aria-label="Tipo de teléfono">
+        <label><input type="radio" name="inst-so" value="android" ${actual === 'android' ? 'checked' : ''}> Android</label>
+        <label><input type="radio" name="inst-so" value="iphone" ${actual === 'iphone' ? 'checked' : ''}> iPhone</label>
+      </div>
+      <div data-pasos></div>
+      <p class="texto-suave" style="font-size:0.9rem">Queda con su ícono, como cualquier app. La primera vez que la abras, toca <strong>Entrar</strong> y usa tu clave personal.</p>
+    `),
+    botones: [{ texto: 'Listo', clase: '' }],
   });
+  const zona = dlg.querySelector('[data-pasos]');
+  const pintarPasos = () => {
+    zona.innerHTML = String(PASOS[actual]());
+    const ahora = zona.querySelector('[data-instalar-ahora]');
+    if (ahora) ahora.addEventListener('click', async () => { if (await instalarAndroid()) dlg.close(); });
+  };
+  dlg.querySelectorAll('input[name="inst-so"]').forEach((r) => r.addEventListener('change', () => { actual = r.value; pintarPasos(); }));
+  pintarPasos();
 }
 
-async function instalar() {
-  if (promptAndroid) {
-    const p = promptAndroid;
-    promptAndroid = null;
-    try {
-      await p.prompt();
-      const { outcome } = await p.userChoice;
-      if (outcome === 'accepted') toast('Instalando la app…', 'ok');
-    } catch { /* el usuario cerró el aviso */ }
-    pintar();
-    return;
+/** Lanza la instalación nativa de Android/Chrome. Devuelve true si el usuario aceptó. */
+async function instalarAndroid() {
+  if (!promptAndroid) return false;
+  const p = promptAndroid;
+  promptAndroid = null;
+  try {
+    await p.prompt();
+    const { outcome } = await p.userChoice;
+    if (outcome === 'accepted') { toast('Instalando la app…', 'ok'); return true; }
+  } catch { /* el navegador no mostró la ventana: quedan los pasos manuales */ }
+  return false;
+}
+
+async function instalar(sistema) {
+  // En Android con instalación directa disponible se evita el paso intermedio.
+  if (sistema === 'android' && promptAndroid && !esIOS()) {
+    if (await instalarAndroid()) { pintar(); return; }
   }
-  if (esIOS()) instruccionesIOS();
+  abrirGuia(sistema);
 }
 
 export function montarInstalacion() {
@@ -72,7 +101,7 @@ export function montarInstalacion() {
   }
   window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); promptAndroid = e; pintar(); });
   window.addEventListener('appinstalled', () => { promptAndroid = null; pintar(); });
-  $$('[data-instalar]').forEach((b) => b.addEventListener('click', instalar));
+  $$('[data-instalar]').forEach((b) => b.addEventListener('click', () => instalar(b.dataset.instalar)));
   const cerrar = document.querySelector('[data-instalar-cerrar]');
   if (cerrar) cerrar.addEventListener('click', () => { guardarLocal('instalar-oculto', true); pintar(); });
   pintar();

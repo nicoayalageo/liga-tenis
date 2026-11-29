@@ -405,3 +405,5 @@ section { min-width: 0; }
 .instalar-barra .contenedor { display: flex; align-items: center; gap: 10px; padding-top: 8px; padding-bottom: 8px; }
 .instalar-barra span { flex: 1; min-width: 0; }
 .pasos { margin: 0 0 12px 1.2em; padding: 0; display: grid; gap: 8px; }
+.instalar-pie { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+@media (max-width: 480px) { .instalar-barra .contenedor { flex-wrap: wrap; } .instalar-barra span { flex-basis: 100%; } .instalar-barra [data-instalar-cerrar] { margin-left: auto; } }

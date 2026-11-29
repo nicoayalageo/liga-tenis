@@ -49,8 +49,9 @@
 
   <div class="instalar-barra" data-instalar-barra hidden>
     <div class="contenedor">
-      <span>Lleva la liga en tu teléfono, como una app.</span>
-      <button type="button" class="btn btn--sm" data-instalar hidden>Instalar</button>
+      <span><strong>Instalar app</strong> en tu teléfono:</span>
+      <button type="button" class="btn btn--sm" data-instalar="android">Android</button>
+      <button type="button" class="btn btn--sm" data-instalar="iphone">iPhone</button>
       <button type="button" class="btn btn--fantasma btn--sm" data-instalar-cerrar aria-label="Ocultar este aviso">✕</button>
     </div>
   </div>
@@ -123,7 +124,10 @@
 
   <footer class="contenedor">
     <span class="marca">Liga en arcilla</span>
-    <button type="button" class="btn btn--sec btn--sm" data-instalar hidden>Instalar app</button>
+    <span class="instalar-pie" data-instalar-bloque>Instalar app:
+      <button type="button" class="btn btn--sec btn--sm" data-instalar="android">Android</button>
+      <button type="button" class="btn btn--sec btn--sm" data-instalar="iphone">iPhone</button>
+    </span>
     <span>© 2026 Nicolás Ayala Lara. Todos los derechos reservados.</span>
   </footer>
 
